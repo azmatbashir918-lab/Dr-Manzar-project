@@ -116,7 +116,7 @@ export function createAudioHandlers({ db, config, audit }) {
       await rename(output, destination);
       await config.mediaStorage?.put('narration',filename,destination);
       await transaction(db, async () => {
-        await db.insert('narration_uploads',{id,filename,language:req.params.language,duration_seconds:info.durationSeconds,bytes:details.size,uploaded_by:req.user.id,created_at:Date.now()});
+        await db.insert('narration_uploads',{id,filename,language:req.params.language,duration_seconds:info.durationSeconds,bytes:details.size,private:Number(req.privateNarration===true),uploaded_by:req.user.id,created_at:Date.now()});
         await audit(req.user.id, 'narration.upload.' + req.params.language, id);
       });
       persisted = true;
@@ -135,13 +135,13 @@ export function createAudioHandlers({ db, config, audit }) {
       req.releaseAudioSlot();
     }
   }
-  async function serve(req, res, next) {
+  async function serve(req, res, next, allowPrivate = false) {
     if (!/^[a-f0-9-]{36}\.mp3$/.test(req.params.filename)) return next(fail(404, 'Narration not found'));
     const row = await db.one('narration_uploads',{filename:req.params.filename});
-    if (!row) return next(fail(404, 'Narration not found'));
+    if (!row || (row.private===1&&!allowPrivate)) return next(fail(404, 'Narration not found'));
     await config.mediaStorage?.ensure('narration',row.filename,resolve(root,row.filename));
-    res.set({ 'Content-Type': 'audio/mpeg', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'public, max-age=31536000, immutable' });
-    res.sendFile(resolve(root, row.filename), { dotfiles: 'deny', acceptRanges: true }, error => {
+    res.set({ 'Content-Type': 'audio/mpeg', 'Cross-Origin-Resource-Policy': allowPrivate?'same-origin':'cross-origin', 'Cache-Control': allowPrivate?'private, no-store':'public, max-age=31536000, immutable' });
+    res.sendFile(resolve(root, row.filename), { dotfiles: 'deny', acceptRanges: true, cacheControl: !allowPrivate }, error => {
       if (error) { if (!res.headersSent) res.removeHeader('Cache-Control'); next(error); }
     });
   }

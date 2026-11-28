@@ -16,7 +16,18 @@ export function createMailer(config, request = fetch) {
         headers: {Authorization: `Bearer ${config.resendApiKey}`, 'Content-Type':'application/json'},
         body: JSON.stringify({from: config.mailFrom, to: [to], subject, text}),
       });
-      if (!response.ok) throw new Error('Email provider rejected delivery. Check sender verification and quota.');
+      if (!response.ok) {
+        const detail=await response.json?.().catch(()=>null);
+        const description=typeof detail?.message==='string'?detail.message.toLowerCase():'';
+        const reason=description.includes('only send testing emails')?'test_recipient_restricted'
+          :description.includes('domain')&&(description.includes('not verified')||description.includes('verify a domain'))?'sender_domain_unverified'
+          :response.status===429?'rate_limited'
+          :response.status===401?'authentication_or_scope'
+          :'provider_rejected';
+        throw Object.assign(new Error('Email provider rejected delivery. Check sender verification and quota.'),{
+          provider:'resend',providerStatus:Number.isInteger(response.status)?response.status:null,deliveryReason:reason,
+        });
+      }
       return;
     }
     if (transport) return transport.sendMail({ from: process.env.MAIL_FROM, to, subject, text });

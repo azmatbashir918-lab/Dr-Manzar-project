@@ -1,0 +1,102 @@
+/* Shared reading scale. Keep these rules after the visual theme and its breakpoints. */
+html[lang] .site-shell {
+  --text-body: 1rem;
+  --text-secondary: .875rem;
+  --text-reading: 1.125rem;
+  --text-leading: 1.8;
+  font-size: var(--text-body);
+}
+html[lang=ur] .site-shell {
+  --text-body: 1.125rem;
+  --text-secondary: 1rem;
+  --text-reading: 1.25rem;
+  --text-leading: 2.5;
+}
+html[lang] .site-shell :is(p,li,label,input,textarea,select,button,summary,.notice,.loading) {
+  font-size: var(--text-body);
+  line-height: var(--text-leading);
+}
+html[lang] .site-shell :is(input,textarea,select) {padding:12px 14px;max-width:100%;}
+html[lang] .site-shell :is(button,.button) {
+  font-size:var(--text-body);
+  line-height:var(--text-leading);
+  min-height:48px;
+  white-space:normal;
+}
+html[lang] .site-shell :is(.button,.button.small) {padding:12px 18px;gap:10px;}
+html[lang] .site-shell :is(.text-link,.text-button,.back-link,.small-link,.hero-secondary,.account-link) {
+  font-size:var(--text-body);
+  line-height:var(--text-leading);
+}
+html[lang] .site-shell :is(small,.eyebrow,.reading-meta,.result-count,.sort-control,.badge,.list-label,.book-label,.order-status,.library-security,.footer-bottom,.hero-signature,.scroll-invitation,.translation-note,.workspace-help,.private-file,.terms-note,.resend,.auth-bottom,.audio-unavailable,.cover-author) {
+  font-size:var(--text-secondary);
+  line-height:var(--text-leading);
+  letter-spacing:normal;
+}
+html[lang] .site-shell #slug-help {font-size:var(--text-secondary);line-height:var(--text-leading);}
+html[lang] .site-shell :is(code,.secret-key) {font-size:var(--text-secondary);overflow-wrap:anywhere;}
+html[lang] .site-shell :is(.footer-links,.footer-links a,.book-card-bottom,.reader-pagination span,.library-item-copy .text-link,.account-dropdown a,.account-signout,.entry small,.revision-list strong,.record small) {
+  font-size:var(--text-secondary);
+  line-height:var(--text-leading);
+}
+html[lang] .site-shell :is(.entry strong,.record strong,.workspace-title,.upload-section h3,.preview-toolbar strong,.reader-nav a,.main-nav a,.language-tabs button,.language-switch) {
+  font-size:var(--text-body);
+  line-height:var(--text-leading);
+}
+html[lang] .site-shell :is(.reading-body,.reading-body p) {font-size:var(--text-reading);line-height:var(--text-leading);}
+html[lang] .site-shell :is(.hero-intro,.lead) {font-size:calc(var(--text-body) + .125rem);line-height:var(--text-leading);}
+html[lang] .site-shell .cover-author {display:block;overflow-wrap:anywhere;}
+html[lang] .site-shell .cover-bottom small {line-height:var(--text-leading);}
+html[lang] .site-shell .cover-bottom strong {font-size:1.25rem;line-height:1.7;}
+html[lang=ur] .site-shell .cover-bottom strong {font-size:1.25rem;line-height:2.2;}
+html[lang] .site-shell .wordmark {min-width:0;}
+html[lang] .site-shell .site-header {width:100%;max-width:none;margin-inline:0;min-height:92px;height:auto;flex-wrap:wrap;padding-block:12px;}
+html[lang] .site-shell .wordmark strong {font-size:1.5rem;line-height:1.5;}
+html[lang=ur] .site-shell .wordmark strong {font-size:1.375rem;line-height:2.2;}
+html[lang] .site-shell .wordmark small {font-size:var(--text-secondary);line-height:var(--text-leading);letter-spacing:normal;}
+html[lang] .site-shell .main-nav {gap:20px;}
+html[lang] .site-shell .reading-meta {gap:10px 16px;}
+html[lang] .site-shell .category-filters button {padding:10px 18px;}
+html[lang] .site-shell .account-dropdown {width:330px;max-width:calc(100vw - 32px);}
+html[lang] .site-shell .account-dropdown a {padding-block:12px;}
+html[lang] .site-shell :is(.entry,.record,.private-file,.reader-order,.section-heading,.catalogue-toolbar,.editor-heading,.editor-actions,.publish-actions) {gap:16px;}
+html[lang] .site-shell :is(.private-file,.editor-actions,.publish-actions,.section-heading,.catalogue-toolbar) {flex-wrap:wrap;}
+html[lang] .site-shell :is(.entry,.record,.reader-order,.editor-heading)>* {min-width:0;}
+html[lang] .site-shell :is(.entry strong,.record,.private-file,.account-dropdown-heading,.reader-order,.workspace-title) {overflow-wrap:anywhere;}
+html[lang] .site-shell .eyebrow {letter-spacing:.06em;}
+html[lang=ur] .site-shell .eyebrow {letter-spacing:0;}
+
+/* Switch to the menu before navigation starts squeezing the larger labels. */
+@media(max-width:1100px) {
+  html[lang] .site-shell .main-nav {display:none;}
+  html[lang] .site-shell .mobile-menu {display:inline-flex;margin-inline-start:auto;}
+  html[lang] .site-shell .main-nav.open {display:flex;position:absolute;top:100%;inset-inline:0;flex-wrap:wrap;background:#15100b;padding:20px 24px;gap:16px 24px;border-bottom:1px solid var(--line);}
+  html[lang] .site-shell .main-nav.open a {padding:8px 0;}
+  html[lang] .site-shell .main-nav.open a:after {bottom:0;}
+  html[lang] .site-shell .header-actions {gap:8px;}
+}
+@media(max-width:600px) {
+  html[lang] .site-shell .site-header {display:grid;grid-template-columns:1fr auto;grid-template-areas:'brand brand' 'toggle actions';height:auto;min-height:140px;padding:12px 16px;gap:6px 16px;}
+  html[lang] .site-shell .wordmark {grid-area:brand;justify-self:start;margin:0;gap:10px;max-width:100%;}
+  html[lang] .site-shell .wordmark strong {white-space:normal;}
+  html[lang] .site-shell .wordmark-feather {width:28px;height:36px;}
+  html[lang] .site-shell .mobile-menu {grid-area:toggle;justify-self:start;margin:0;min-width:48px;}
+  html[lang] .site-shell .header-actions {grid-area:actions;justify-self:end;gap:12px;}
+  html[lang] .site-shell .header-actions :is(.icon-button,.account-trigger) {min-width:48px;}
+  html[lang] .site-shell .account-dropdown {position:absolute;top:calc(100% + 12px);inset-inline-end:0;width:288px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 210px);}
+  html[lang] .site-shell .catalogue-grid {grid-template-columns:1fr;gap:36px;}
+  html[lang] .site-shell .catalogue-grid .book-cover {max-width:240px;margin-inline:auto;}
+  html[lang] .site-shell .catalogue-grid .book-caption {max-width:100%;}
+  html[lang] .site-shell .catalogue-toolbar {align-items:flex-start;}
+  html[lang] .site-shell .sort-control {flex-wrap:wrap;white-space:normal;}
+  html[lang] .site-shell .sort-control select {min-width:160px;}
+  html[lang] .site-shell .reader-nav a {padding:12px;}
+  html[lang] .site-shell .admin-top {flex-wrap:wrap;}
+  html[lang] .site-shell .admin-top .button {font-size:var(--text-body);}
+  html[lang] .site-shell .entry {min-width:200px;}
+  html[lang] .site-shell .language-tabs {flex-wrap:wrap;gap:12px;}
+  html[lang] .site-shell .language-tabs small {flex-basis:100%;}
+  html[lang] .site-shell .editor-actions .button {flex:1 1 160px;}
+  html[lang] .site-shell .publish-actions .button {width:100%;}
+  html[lang] .site-shell .footer-links {gap:18px 24px;}
+}

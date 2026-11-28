@@ -19,6 +19,7 @@ import {createApp} from '../../src/app.js';
 import {hashPassword,digest,token} from '../../src/security.js';
 import {base32,totp,verifyTotp,seal,unseal} from '../../src/totp.js';
 import {createMailer} from '../../src/mail.js';
+import {blankContent,contentPayload,cleanContent} from '../../../frontend/src/content-form.js';
 
 let replica,client,encoded;
 const password='migration-test-password-123',signer=new Stripe('sk_test_fixture'),secret='whsec_fixture',run=promisify(execFile);
@@ -34,7 +35,12 @@ async function fixture(t,options={}){
   const access=config.privateTesting?{Authorization:'Basic '+Buffer.from(config.testAccessUser+':'+config.testAccessPassword).toString('base64')}:{};
   let n=0;
   for(const role of ['owner','editor','reader','other'])await db.insert('users',{id:randomUUID(),email:role+'@example.com',name:role,password_hash:encoded,role:role==='other'?'reader':role,verified:1,suspended:0,language:'en',profile:{},marketing:0,consent_at:null,terms_version:'1.1',created_at:Date.now()});
-  const server=createApp({db,config,sendMail:async m=>mail.push(m),stripe:{webhooks:signer.webhooks,checkout:{sessions:{create:async()=>({id:'cs_'+randomUUID(),url:'https://checkout.stripe.com/test'})}}}}).listen(0,'127.0.0.1');
+  const checkoutSessions=new Map();
+  const server=createApp({db,config,sendMail:async m=>{if(options.failMail)throw Error('Provider unavailable');mail.push(m);},stripe:{webhooks:signer.webhooks,checkout:{sessions:{create:async(payload,{idempotencyKey})=>{
+    if(!checkoutSessions.has(idempotencyKey))checkoutSessions.set(idempotencyKey,{id:'cs_'+randomUUID(),url:'https://checkout.stripe.com/test',mode:'payment',livemode:false});
+    if(options.throwAfterCheckoutOnce){options.throwAfterCheckoutOnce=false;throw Error('Remote accepted; response lost');}
+    return checkoutSessions.get(idempotencyKey);
+  }}}}}).listen(0,'127.0.0.1');
   await once(server,'listening');const base=`http://127.0.0.1:${server.address().port}/api/v1`;
   t.after(async()=>{await new Promise(done=>server.close(done));if(!name.startsWith('test_manzar_'))throw Error('Unsafe DB cleanup');await db.database.dropDatabase();const delta=relative(resolve(tmpdir()),resolve(root));if(!delta||delta.startsWith('..')||isAbsolute(delta)||!delta.startsWith('manzar-mongo-'))throw Error('Unsafe file cleanup');await rm(root,{recursive:true,force:true});});
   async function api(path,{method='GET',body,actor,csrf=true,raw=false,headers={}}={}){
@@ -70,14 +76,125 @@ async function fixture(t,options={}){
     assert.equal((await api(`/admin/content/${item.id}/publish`,{method:'POST',body:{},actor:owner})).status,200);return{owner,item,en,ur};
   }
   async function checkout(item){const r=await api('/payments/checkout',{method:'POST',body:{bookId:item.id},actor:reader});assert.equal(r.status,201);return r.data.orderId;}
-  async function event(orderId,type='checkout.session.completed',paid=true){const o=await db.one('orders',{id:orderId});return{id:'evt_'+randomUUID(),type,data:{object:{id:o.stripe_session,payment_status:paid?'paid':'unpaid',amount_total:o.amount,currency:o.currency,payment_intent:'pi_'+orderId,metadata:{orderId}}}};}
+  async function event(orderId,type='checkout.session.completed',paid=true){const o=await db.one('orders',{id:orderId});return{id:'evt_'+randomUUID(),type,livemode:false,data:{object:{id:o.stripe_session,mode:'payment',payment_status:paid?'paid':'unpaid',amount_total:o.amount,currency:o.currency,payment_intent:'pi_'+orderId,metadata:{orderId}}}};}
   const refund=(id,full=true)=>({id:'evt_'+randomUUID(),type:'charge.refunded',data:{object:{payment_intent:'pi_'+id,amount:1000,amount_refunded:full?1000:200,refunded:full}}});
-  async function webhook(e,forged=false){const body=JSON.stringify(e),res=await fetch(base+'/payments/webhook',{method:'POST',headers:{'Content-Type':'application/json','stripe-signature':forged?'forged':signer.webhooks.generateTestHeaderString({payload:body,secret})},body});await res.arrayBuffer();return res.status;}
+  async function webhook(e,forged=false){const body=JSON.stringify({livemode:false,...e}),res=await fetch(base+'/payments/webhook',{method:'POST',headers:{'Content-Type':'application/json','stripe-signature':forged?'forged':signer.webhooks.generateTestHeaderString({payload:body,secret})},body});await res.arrayBuffer();return res.status;}
   const library=()=>api('/library',{actor:reader});
   const link=(id,actor=reader,csrf=true)=>api(`/library/${id}/download-links`,{method:'POST',body:{},actor,csrf});
   async function paid(){const s=await sale(),orderId=await checkout(s.item);assert.equal(await webhook(await event(orderId)),200);return{...s,orderId};}
-  return{db,config,root,mail,api,primary,login,reader,other,staff,draft,book,pdf,upload,edition,save,sale,checkout,event,refund,webhook,library,link,paid,base};
+  return{db,config,root,mail,api,primary,login,reader,other,staff,draft,book,pdf,upload,edition,save,sale,checkout,event,refund,webhook,library,link,paid,base,checkoutSessions};
 }
+
+test('featured books persist through publishing and public filters never expose drafts or private file ids',async t=>{
+  const f=await fixture(t),owner=await f.staff(),book=await f.book(owner);
+  const saved=await f.save(book,owner,{featured:true});assert.equal(saved.status,200);assert.equal(saved.data.item.featured,true);
+  assert.equal((await f.api('/content/books?featured=true')).data.items.length,0);
+  assert.equal((await f.api(`/admin/content/${book.id}/publish`,{method:'POST',body:{},actor:owner})).status,200);
+  const featured=await f.api('/content/books?featured=true');assert.equal(featured.status,200);assert.deepEqual(featured.data.items.map(item=>item.id),[book.id]);assert.equal(featured.data.items[0].digitalFileIds,undefined);
+  await f.save(saved.data.item,owner,{featured:false});
+  assert.equal((await f.api('/content/books?featured=true')).data.items.length,1,'unpublished edits do not change live featured flag');
+  assert.equal((await f.api(`/admin/content/${book.id}/publish`,{method:'POST',body:{},actor:owner})).status,200);
+  assert.equal((await f.api('/content/books?featured=true')).data.items.length,0);
+});
+
+test('confirmed book ownership prevents another purchase; full refund permits buying again',async t=>{
+  const f=await fixture(t),{item,orderId}=await f.paid(),count=await f.db.database.collection('orders').countDocuments();
+  const duplicate=await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id},actor:f.reader});
+  assert.equal(duplicate.status,409);assert.match(duplicate.data.error.message,/already own/);assert.equal(await f.db.database.collection('orders').countDocuments(),count);
+  assert.equal(await f.webhook(f.refund(orderId,false)),200);
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id},actor:f.reader})).status,409);
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id},actor:f.other})).status,201);
+  assert.equal(await f.webhook(f.refund(orderId)),200);
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id},actor:f.reader})).status,201);
+});
+
+test('blogs support authorized draft/publish and catalogue search, categories, sorting and pagination',async t=>{
+  const f=await fixture(t),owner=await f.staff();
+  assert.equal((await f.api('/admin/content/blogs',{method:'POST',actor:f.reader,body:f.draft('forbidden')})).status,403);
+  const draft=await f.api('/admin/content/blogs',{method:'POST',actor:owner,body:f.draft('journal-draft')});assert.equal(draft.status,201);
+  assert.equal((await f.api('/content/blogs/journal-draft')).status,404);
+  const records=[];
+  for(const [slug,title,category]of [['journal-z','Zeta','Travel'],['journal-a','Alpha','Travel'],['journal-b','Beta','Essays']]){
+    const body=f.draft(slug);body.category=category;body.translations.en.title=title;
+    const result=await f.api('/admin/content/blogs',{method:'POST',actor:owner,body});assert.equal(result.status,201);records.push(result.data.item);
+    assert.equal((await f.api(`/admin/content/${result.data.item.id}/publish`,{method:'POST',body:{},actor:owner})).status,200);
+  }
+  const first=await f.api('/content/blogs?category=Travel&sort=title&limit=1');assert.equal(first.status,200);assert.equal(first.data.total,2);assert.equal(first.data.items[0].slug,'journal-a');assert.deepEqual(first.data.categories,['Essays','Travel']);
+  const second=await f.api('/content/blogs?category=Travel&sort=title&limit=1&offset=1');assert.equal(second.data.items[0].slug,'journal-z');
+  const search=await f.api('/content/blogs?q=Beta');assert.equal(search.data.total,1);assert.equal(search.data.items[0].slug,'journal-b');
+  assert.equal((await f.api('/content/blogs/journal-a')).status,200);
+  assert.equal((await f.api('/content/blogs?sort=invalid')).status,400);assert.equal((await f.api('/content/blogs?language=invalid')).status,400);
+});
+
+test('an old pending checkout cannot be resumed after another order grants ownership',async t=>{
+  const f=await fixture(t),{item}=await f.sale(),attemptId=randomUUID();
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id,attemptId},actor:f.reader})).status,201);
+  const paid=await f.checkout(item);assert.equal(await f.webhook(await f.event(paid)),200);
+  const resume=await f.api('/payments/checkout',{method:'POST',body:{bookId:item.id,attemptId},actor:f.reader});
+  assert.equal(resume.status,409);assert.match(resume.data.error.message,/already own/);
+});
+
+async function articleSale(f){
+  const owner=await f.staff(),source=join(f.root,'article-narration.wav');
+  await run(ffmpeg,['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=440:duration=0.6','-c:a','pcm_s16le',source]);
+  const body={...f.draft('paid-article'),paid:true,priceMinor:1000,currency:'usd'};
+  for(const language of ['en','ur']){
+    const upload=await f.upload('/admin/uploads/article-narration/'+language,await readFile(source),{actor:owner,field:'audio',filename:'voice.wav',mime:'audio/wav'});assert.equal(upload.status,201);
+    body.translations[language].audioUrl=upload.data.audio.url;body.translations[language].preview='Public preview '+language;body.translations[language].body='hiddenorchidphrase Full paid article '+language;
+  }
+  const result=await f.api('/admin/content/articles',{method:'POST',body,actor:owner});assert.equal(result.status,201);
+  assert.equal((await f.api(`/admin/content/${result.data.item.id}/publish`,{method:'POST',body:{},actor:owner})).status,200);
+  return{item:result.data.item,owner};
+}
+
+test('paid article previews, searches and raw media never expose full text or narration',async t=>{
+  const f=await fixture(t),{item,owner}=await articleSale(f);
+  for(const path of ['/content/articles','/content/articles/'+item.slug]){
+    const result=await f.api(path);assert.equal(result.status,200);assert.equal(JSON.stringify(result.data).includes('hiddenorchidphrase'),false);assert.equal(JSON.stringify(result.data).includes('/media/narration/'),false);
+  }
+  assert.equal((await f.api('/content/articles?q=hiddenorchidphrase')).data.total,0);
+  assert.equal((await f.api(`/articles/${item.id}/read`)).status,401);assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+  assert.equal((await f.api(`/articles/${item.id}/narration/en?preview=1`,{actor:f.reader})).status,403);
+  const raw=await f.api(item.translations.en.audioUrl,{raw:true});assert.equal(raw.status,404);assert.equal((await f.api(item.translations.en.audioUrl,{method:'HEAD',raw:true})).status,404);
+  const staff=await f.api(`/articles/${item.id}/narration/en?preview=1`,{actor:owner,raw:true});assert.equal(staff.status,200);assert.match(staff.headers.get('cache-control'),/private, no-store/);await staff.arrayBuffer();
+});
+
+test('confirmed article purchases unlock both languages and seeking; refunds revoke article text and audio',async t=>{
+  const f=await fixture(t),{item}=await articleSale(f),attemptId=randomUUID();
+  const create=()=>f.api('/payments/checkout',{method:'POST',body:{articleId:item.id,attemptId},actor:f.reader});
+  const started=await create();assert.equal(started.status,201);assert.equal((await create()).data.orderId,started.data.orderId);
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{articleId:item.id,priceMinor:1},actor:f.reader})).status,400);
+  assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+  const event=await f.event(started.data.orderId);assert.equal(await f.webhook(event),200);assert.equal(await f.webhook(event),200);
+  const read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.status,200);assert.match(read.data.item.translations.en.body,/hiddenorchidphrase/);assert.match(read.data.item.translations.ur.body,/hiddenorchidphrase/);assert.equal(read.data.item.translations.en.audioUrl,`/api/v1/articles/${item.id}/narration/en`);
+  assert.match(read.headers.get('cache-control'),/private, no-store/);
+  assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.other})).status,403);
+  const audio=await f.api(`/articles/${item.id}/narration/en`,{actor:f.reader,headers:{Range:'bytes=0-15'},raw:true});assert.equal(audio.status,206);assert.equal((await audio.arrayBuffer()).byteLength,16);assert.match(audio.headers.get('cache-control'),/private, no-store/);
+  const list=await f.api('/articles/purchases',{actor:f.reader});assert.equal(list.data.items.length,1);assert.equal(list.data.items[0].id,item.id);assert.equal(JSON.stringify(list.data).includes('hiddenorchidphrase'),false);
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{articleId:item.id},actor:f.reader})).status,409);
+  assert.equal(await f.webhook(f.refund(started.data.orderId,false)),200);assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,200);
+  assert.equal(await f.webhook(f.refund(started.data.orderId)),200);assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);assert.equal((await f.api(`/articles/${item.id}/narration/en`,{actor:f.reader,raw:true})).status,403);assert.equal((await f.api('/articles/purchases',{actor:f.reader})).data.items.length,0);
+  assert.equal(await f.webhook(event),200);assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+});
+
+test('purchased article snapshot survives editing, unpublishing and price changes',async t=>{
+  const f=await fixture(t),{item,owner}=await articleSale(f);
+  const checkout=await f.api('/payments/checkout',{method:'POST',body:{articleId:item.id},actor:f.reader});assert.equal(checkout.status,201);assert.equal(await f.webhook(await f.event(checkout.data.orderId)),200);
+  const translations=structuredClone(item.translations);translations.en.body='Replacement article';
+  assert.equal((await f.save(item,owner,{translations,priceMinor:2000})).status,200);
+  assert.equal((await f.api(`/admin/content/${item.id}/unpublish`,{method:'POST',body:{},actor:owner})).status,200);
+  assert.equal((await f.api('/content/articles/'+item.slug)).status,404);
+  const read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.status,200);assert.match(read.data.item.translations.en.body,/hiddenorchidphrase/);
+  assert.equal((await f.db.one('orders',{id:checkout.data.orderId})).amount,1000);
+});
+
+test('paid article publishing requires price, full text and private narration',async t=>{
+  const f=await fixture(t),owner=await f.staff(),body={...f.draft('article-not-ready'),paid:true};
+  const created=await f.api('/admin/content/articles',{method:'POST',body,actor:owner});assert.equal(created.status,201);
+  assert.equal((await f.api(`/admin/content/${created.data.item.id}/publish`,{method:'POST',body:{},actor:owner})).status,400);
+  const saved=await f.save(created.data.item,owner,{priceMinor:1000,currency:'usd'});assert.equal(saved.status,200);
+  assert.equal((await f.api(`/admin/content/${created.data.item.id}/publish`,{method:'POST',body:{},actor:owner})).status,400);
+});
 
 test('Render private gate protects frontend and API; health and signed webhook remain reachable',async t=>{
   const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password',serveFrontend:true});
@@ -125,6 +242,9 @@ test('Render email uses HTTPS and fails safely without leaking provider response
   await mail({to:'reader@example.com',subject:'Verify',text:'Verification link'});
   assert.equal(captured.url,'https://api.resend.com/emails');assert.equal(captured.options.method,'POST');assert.deepEqual(JSON.parse(captured.options.body).to,['reader@example.com']);
   await assert.rejects(createMailer(config,async()=>({ok:false}))({to:'reader@example.com'}),/Email provider rejected/);
+  await assert.rejects(createMailer(config,async()=>({ok:false,status:403,json:async()=>({name:'validation_error',message:'You can only send testing emails to your own email address (private@example.com). secret-key-must-not-leak'})}))({to:'reader@example.com'}),error=>{
+    assert.equal(error.deliveryReason,'test_recipient_restricted');assert.equal(error.providerStatus,403);assert.equal(error.message.includes('private@example.com'),false);assert.equal(error.message.includes('secret-key'),false);return true;
+  });
 });
 
 test('native MongoDB replica set, indexes and transaction rollback',async t=>{
@@ -138,9 +258,9 @@ test('registration, neutral duplicates, email verification and single-use tokens
   const f=await fixture(t),body={name:'New reader',email:'new@example.com',password,acceptTerms:true,language:'ur'};
   assert.equal((await f.api('/auth/register',{method:'POST',body})).status,202);
   assert.equal((await f.api('/auth/login',{method:'POST',body:{email:body.email,password}})).status,403);
-  const raw=f.mail.at(-1).text.match(/token=([a-f0-9]{64})/)[1];
-  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{token:raw}})).status,200);
-  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{token:raw}})).status,400);
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email:body.email,code}})).status,200);
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email:body.email,code}})).status,400);
   assert.equal((await f.api('/auth/register',{method:'POST',body})).status,202);
   const r=await f.api('/auth/login',{method:'POST',body:{email:body.email,password}});assert.equal(r.status,200);assert.equal(r.data.user.password_hash,undefined);assert.equal(r.data.user.language,'ur');
 });
@@ -153,10 +273,97 @@ test('profile updates require origin and CSRF; reader cannot promote self',async
 });
 test('password reset expires old sessions and outstanding challenges',async t=>{
   const f=await fixture(t);await f.api('/auth/forgot-password',{method:'POST',body:{email:'reader@example.com'}});
-  const raw=f.mail.at(-1).text.match(/token=([a-f0-9]{64})/)[1];
-  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{token:raw,password}})).status,200);
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  const verified=await f.api('/auth/verify-reset-otp',{method:'POST',body:{email:'reader@example.com',code}});assert.equal(verified.status,200);
+  const resetToken=verified.data.resetToken;
+  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{resetToken,password}})).status,200);
   assert.equal((await f.api('/auth/me',{actor:f.reader})).status,401);
-  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{token:raw,password}})).status,400);
+  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{resetToken,password}})).status,400);
+});
+
+test('email OTP has no plaintext database value and expires without relying on TTL cleanup',async t=>{
+  const f=await fixture(t),email='new-code@example.com';
+  await f.api('/auth/register',{method:'POST',body:{name:'OTP reader',email,password,acceptTerms:true,language:'en'}});
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1],user=await f.db.one('users',{email}),row=await f.db.one('email_otps',{user_id:user.id,purpose:'verify'});
+  assert.equal(row.code_hash.length,64);assert.notEqual(row.code_hash,digest(code));assert.equal(Object.hasOwn(row,'code'),false);
+  assert.ok(row.expires_on instanceof Date);assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email,code:'12345'}})).status,400);
+  await f.db.update('email_otps',{user_id:user.id,purpose:'verify'},{$set:{code_expires_at:1}});
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email,code}})).status,400);
+  assert.equal((await f.db.one('users',{id:user.id})).verified,0);
+});
+
+test('resend cooldown, hourly limit and code replacement are enforced per account',async t=>{
+  const f=await fixture(t),email='reader@example.com',body={email};
+  await f.api('/auth/forgot-password',{method:'POST',body});
+  const first=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  await Promise.all(Array.from({length:3},()=>f.api('/auth/forgot-password',{method:'POST',body})));
+  assert.equal(f.mail.length,1);
+  const old=await f.db.one('email_otps',{purpose:'reset'});
+  await f.db.update('email_otps',{purpose:'reset'},{$set:{last_sent_at:Date.now()-61000}});
+  await f.api('/auth/forgot-password',{method:'POST',body});assert.equal(f.mail.length,2);
+  const newer=await f.db.one('email_otps',{purpose:'reset'});assert.notEqual(newer.generation,old.generation);
+  const second=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  if(first!==second)assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code:first}})).status,400);
+  await f.db.update('email_otps',{purpose:'reset'},{$set:{sends:5,last_sent_at:Date.now()-61000}});
+  await f.api('/auth/forgot-password',{method:'POST',body});assert.equal(f.mail.length,2);
+  assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code:second}})).status,200);
+});
+
+test('five concurrent wrong OTP guesses lock verification and resends cannot reset the budget',async t=>{
+  const f=await fixture(t),email='reader@example.com';await f.api('/auth/forgot-password',{method:'POST',body:{email}});
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1],wrong=code==='000000'?'999999':'000000';
+  const guesses=await Promise.all(Array.from({length:5},()=>f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code:wrong}})));
+  assert.ok(guesses.every(r=>r.status===400));assert.equal((await f.db.one('email_otps',{purpose:'reset'})).attempts,5);
+  assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code}})).status,400);
+  await f.db.update('email_otps',{purpose:'reset'},{$set:{last_sent_at:Date.now()-61000}});
+  await f.api('/auth/forgot-password',{method:'POST',body:{email}});assert.equal(f.mail.length,1);
+  await f.db.update('email_otps',{purpose:'reset'},{$set:{attempt_window_at:Date.now()-901000}});
+  await f.api('/auth/forgot-password',{method:'POST',body:{email}});assert.equal(f.mail.length,2);
+  const fresh=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code:fresh}})).status,200);
+});
+
+test('concurrent correct OTP and reset grant redemption accept once; passwords and MFA challenges change atomically',async t=>{
+  const f=await fixture(t),email='owner@example.com',challenge=await f.primary('owner');
+  await f.api('/auth/forgot-password',{method:'POST',body:{email}});const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  const results=await Promise.all([1,2].map(()=>f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code}})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);const resetToken=results.find(r=>r.status===200).data.resetToken;
+  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{resetToken,password:'short'}})).status,400);
+  const changed='new-otp-password-123456';
+  const resets=await Promise.all([1,2].map(()=>f.api('/auth/reset-password',{method:'POST',body:{resetToken,password:changed}})));
+  assert.deepEqual(resets.map(r=>r.status).sort(),[200,400]);
+  assert.equal((await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:challenge.data.challenge}})).status,401);
+  assert.equal((await f.primary('owner')).status,401);
+  const login=await f.api('/auth/login',{method:'POST',body:{email,password:changed}});assert.equal(login.status,202);assert.equal(login.data.mfaRequired,true);
+});
+
+test('OTP purpose/user isolation, expired reset grants, suspension and legacy link rejection',async t=>{
+  const f=await fixture(t),email='new-isolated@example.com';await f.api('/auth/register',{method:'POST',body:{name:'Isolation reader',email,password,acceptTerms:true}});
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];
+  assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code}})).status,400);
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email:'other@example.com',code}})).status,400);
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{token:'a'.repeat(64)}})).status,400);
+  await f.api('/auth/forgot-password',{method:'POST',body:{email:'reader@example.com'}});
+  const resetCode=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];const grant=await f.api('/auth/verify-reset-otp',{method:'POST',body:{email:'reader@example.com',code:resetCode}});
+  await f.db.updateMany('tokens',{purpose:'reset-otp'},{$set:{expires_at:1}});
+  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{resetToken:grant.data.resetToken,password}})).status,400);
+  await f.db.update('users',{email},{$set:{suspended:1}});
+  assert.equal((await f.api('/auth/verify-email',{method:'POST',body:{email,code}})).status,400);
+});
+
+test('delivery failure keeps neutral responses and invalidates unsent codes',async t=>{
+  const f=await fixture(t,{failMail:true});
+  const existing=await f.api('/auth/forgot-password',{method:'POST',body:{email:'reader@example.com'}}),absent=await f.api('/auth/forgot-password',{method:'POST',body:{email:'missing@example.com'}});
+  assert.equal(existing.status,202);assert.deepEqual(existing.data,absent.data);assert.equal(f.mail.length,0);
+  assert.equal((await f.db.one('email_otps',{purpose:'reset'})).code_hash,null);
+});
+
+test('requesting a replacement reset code revokes the previously verified reset authorization',async t=>{
+  const f=await fixture(t),email='reader@example.com';await f.api('/auth/forgot-password',{method:'POST',body:{email}});
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1],grant=await f.api('/auth/verify-reset-otp',{method:'POST',body:{email,code}});
+  await f.db.update('email_otps',{purpose:'reset'},{$set:{last_sent_at:Date.now()-61000}});
+  await f.api('/auth/forgot-password',{method:'POST',body:{email}});
+  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{resetToken:grant.data.resetToken,password}})).status,400);
+  assert.equal((await f.api('/auth/me',{actor:f.reader})).status,200);
 });
 test('staff password alone grants no session; enrolment encrypts secrets and enforces MFA',async t=>{
   const f=await fixture(t),first=await f.primary('owner');assert.equal(first.status,202);assert.equal(first.cookie,undefined);
@@ -175,11 +382,60 @@ test('concurrent MFA code attempts accept only once; recovery codes cannot repla
   next=await f.primary('owner');assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{...recovery,challenge:next.data.challenge}})).status,401);
 });
 test('MFA lockout survives fresh challenges and expired challenges fail',async t=>{
-  const f=await fixture(t);await f.staff();
-  for(let i=0;i<5;i++){const r=await f.primary('owner');assert.equal(r.status,202);assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:r.data.challenge,code:'invalid-code'}})).status,401);}
-  assert.equal((await f.primary('owner')).status,429);
+  const f=await fixture(t),actor=await f.staff();
+  for(let i=0;i<5;i++){const r=await f.primary('owner');assert.equal(r.status,202);assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:r.data.challenge,code:'invalid-code'}})).status,i<4?401:429);}
+  const locked=await f.primary('owner');assert.equal(locked.status,429);
+  assert.equal(locked.data.error.code,'MFA_LOCKED');assert.ok(locked.data.error.lockedUntil>Date.now());
+  assert.ok(Number(locked.headers.get('retry-after'))>0);
+  const state=await f.db.one('mfa_attempts',{user_id:actor.user.id});assert.equal(state.locked_until,locked.data.error.lockedUntil);
+  await f.primary('owner');assert.equal((await f.db.one('mfa_attempts',{user_id:actor.user.id})).locked_until,state.locked_until);
+  await f.db.update('mfa_attempts',{user_id:actor.user.id},{$set:{locked_until:Date.now()-1}});
+  const resumed=await f.primary('owner');assert.equal(resumed.status,202);
+  assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:resumed.data.challenge,code:actor.recoveryCodes[0]}})).status,200);
   const editor=await f.primary('editor');await f.db.updateMany('mfa_challenges',{mode:'setup'},{$set:{expires_at:1}});
   assert.equal((await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:editor.data.challenge}})).status,401);
+});
+
+test('correct authenticator code works after four invalid setup attempts and clears failures',async t=>{
+  const f=await fixture(t),first=await f.primary('owner'),setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:first.data.challenge}});
+  for(let i=0;i<4;i++)assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:'invalid-code'}})).status,401);
+  const done=await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:totp(setup.data.secret)}});
+  assert.equal(done.status,200);assert.equal(done.data.recoveryCodes.length,10);
+  const state=await f.db.one('mfa_attempts',{user_id:done.data.user.id});assert.equal(state.failures,0);assert.equal(state.locked_until,0);assert.equal(state.pending_setup_secret,undefined);
+});
+
+test('fifth failed setup immediately reports lock; correct code works after expiry with a fresh challenge and same QR key',async t=>{
+  const f=await fixture(t),first=await f.primary('owner'),setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:first.data.challenge}});
+  let fifth;
+  for(let i=0;i<5;i++)fifth=await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:'invalid-code'}});
+  assert.equal(fifth.status,429);assert.equal(fifth.data.error.code,'MFA_LOCKED');assert.equal(fifth.cookie,undefined);
+  assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:totp(setup.data.secret)}})).status,429);
+  const user=await f.db.one('users',{email:'owner@example.com'});assert.equal(await f.db.count('mfa_secrets',{user_id:user.id}),0);
+  await f.db.update('mfa_attempts',{user_id:user.id},{$set:{locked_until:Date.now()-1}});
+  const fresh=await f.primary('owner'),repeated=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:fresh.data.challenge}});
+  assert.equal(repeated.data.secret,setup.data.secret);
+  assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:totp(setup.data.secret)}})).status,401);
+  assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:fresh.data.challenge,code:totp(setup.data.secret)}})).status,200);
+});
+
+test('restarting unfinished authenticator setup reuses its encrypted key without resetting attempt counters',async t=>{
+  const f=await fixture(t),first=await f.primary('owner'),setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:first.data.challenge}});
+  await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:first.data.challenge,code:'invalid-code'}});
+  const next=await f.primary('owner'),repeated=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:next.data.challenge}});
+  assert.equal(repeated.data.secret,setup.data.secret);
+  const user=await f.db.one('users',{email:'owner@example.com'}),state=await f.db.one('mfa_attempts',{user_id:user.id});
+  assert.equal(state.failures,1);assert.notEqual(state.pending_setup_secret,setup.data.secret);
+});
+
+test('pending authenticator setup key expires and changes when the password changes',async t=>{
+  const f=await fixture(t),first=await f.primary('owner'),setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:first.data.challenge}});
+  const user=await f.db.one('users',{email:'owner@example.com'});
+  await f.db.update('mfa_attempts',{user_id:user.id},{$set:{pending_setup_expires_at:1}});
+  const next=await f.primary('owner'),expired=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:next.data.challenge}});
+  assert.notEqual(expired.data.secret,setup.data.secret);
+  const changed='changed-authenticator-password-123';await f.db.update('users',{id:user.id},{$set:{password_hash:await hashPassword(changed)}});
+  const login=await f.api('/auth/login',{method:'POST',body:{email:'owner@example.com',password:changed}}),fresh=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:login.data.challenge}});
+  assert.notEqual(fresh.data.secret,expired.data.secret);
 });
 test('owner/editor permissions and suspension revoke customer sessions',async t=>{
   const f=await fixture(t),owner=await f.staff(),editor=await f.staff('editor');
@@ -199,6 +455,38 @@ test('draft preview, publish, draft/live isolation, restore and unpublish',async
   const revision=revisions.find(r=>r.snapshot.translations.en.title==='Original title');
   assert.equal((await f.api(`/admin/content/${item.id}/revisions/${revision.id}/restore`,{method:'POST',body:{},actor})).data.item.status,'draft');
   assert.equal((await f.api(`/admin/content/${item.id}/unpublish`,{method:'POST',body:{},actor})).status,200);assert.equal((await f.api('/content/books/'+item.slug)).status,404);
+});
+
+test('actual admin article form persists bilingual drafts, reloads and publishes through MongoDB',async t=>{
+  const f=await fixture(t),actor=await f.staff(),form=blankContent();
+  form.slug='my-first-article';form.category='Literature';
+  form.translations.en={title:'My first article',summary:'A short introduction',body:'English paragraph one.\n\nEnglish paragraph two.',audioUrl:''};
+  form.translations.ur={title:'میرا پہلا مضمون',summary:'مختصر تعارف',body:'اردو مضمون کا پہلا پیراگراف۔\n\nدوسرا پیراگراف۔',audioUrl:''};
+  const body=cleanContent(form);
+  assert.equal((await f.api('/admin/content/articles',{method:'POST',body,actor:f.reader})).status,403);
+  assert.equal((await f.api('/admin/content/articles',{method:'POST',body,actor,csrf:false})).status,403);
+  const created=await f.api('/admin/content/articles',{method:'POST',body,actor});assert.equal(created.status,201);
+  const id=created.data.item.id,stored=await f.db.database.collection('content').findOne({id});
+  assert.equal(stored.kind,'articles');assert.equal(stored.payload.translations.ur.body,form.translations.ur.body);
+  assert.equal((await f.api('/content/articles/'+form.slug)).status,404);
+  const reloaded=(await f.api('/admin/content/articles',{actor})).data.items.find(i=>i.id===id);
+  assert.equal(reloaded.translations.en.body,form.translations.en.body);
+  assert.equal((await f.api(`/admin/content/${id}/preview`,{actor})).data.readiness.canPublish,false);
+  assert.equal((await f.api(`/admin/content/${id}/publish`,{method:'POST',body:{},actor})).status,400);
+  const edited=contentPayload(reloaded);edited.translations.en.audioUrl='https://example.com/article-en.mp3';edited.translations.ur.audioUrl='https://example.com/article-ur.mp3';
+  assert.equal((await f.api(`/admin/content/${id}`,{method:'PUT',body:cleanContent(edited),actor})).status,200);
+  assert.equal((await f.api(`/admin/content/${id}/publish`,{method:'POST',body:{},actor})).status,200);
+  const live=(await f.api('/content/articles/'+form.slug)).data.item;
+  assert.equal(live.translations.ur.title,form.translations.ur.title);assert.equal(live.translations.en.body,form.translations.en.body);
+  edited.translations.en.body='Unpublished changes';
+  assert.equal((await f.api(`/admin/content/${id}`,{method:'PUT',body:cleanContent(edited),actor})).status,200);
+  assert.equal((await f.api('/content/articles/'+form.slug)).data.item.translations.en.body,form.translations.en.body);
+});
+
+test('admin draft cannot silently discard article text entered without its language title',()=>{
+  const form=blankContent();form.slug='untitled';form.translations.en.title='English title';form.translations.ur.body='نامکمل عنوان کے ساتھ اردو مضمون';
+  assert.throws(()=>cleanContent(form),/عنوان/);
+  form.translations.ur.body='';assert.equal(cleanContent(form).translations.ur,undefined);
 });
 test('publish validation and unique live slugs roll back revisions',async t=>{
   const f=await fixture(t),actor=await f.staff(),body=f.draft('reserved');
@@ -309,13 +597,13 @@ test('TOTP matches RFC vectors; encryption stays authenticated and user-bound',(
   const now=1234567890000;assert.equal(verifyTotp(secret,totp(secret,now),Math.floor(now/30000),now),null);
   const key=randomBytes(32),packed=seal('secret',key,'one');assert.equal(unseal(packed,key,'one'),'secret');assert.throws(()=>unseal(packed,key,'two'));
 });
-test('expired/reset verification links reject replay without account enumeration',async t=>{
+test('expired reset OTP rejects use without account enumeration',async t=>{
   const f=await fixture(t);const before=f.mail.length;
   const absent=await f.api('/auth/forgot-password',{method:'POST',body:{email:'absent@example.com'}});
   assert.equal(absent.status,202);assert.equal(f.mail.length,before);
   await f.api('/auth/forgot-password',{method:'POST',body:{email:'reader@example.com'}});
-  const raw=f.mail.at(-1).text.match(/token=([a-f0-9]{64})/)[1];await f.db.updateMany('tokens',{},{$set:{expires_at:1}});
-  assert.equal((await f.api('/auth/reset-password',{method:'POST',body:{token:raw,password}})).status,400);
+  const code=f.mail.at(-1).text.match(/\b(\d{6})\b/)[1];await f.db.updateMany('email_otps',{},{$set:{code_expires_at:1}});
+  assert.equal((await f.api('/auth/verify-reset-otp',{method:'POST',body:{email:'reader@example.com',code}})).status,400);
 });
 test('cover byte/pixel/animation/type limits persist no invalid assets',async t=>{
   const f=await fixture(t),actor=await f.staff(),opts={actor,field:'cover',filename:'cover.png',mime:'image/png'},route='/admin/uploads/covers';
@@ -361,6 +649,40 @@ test('checkout rejects client prices and mismatched paid events roll back grants
   const id=await f.checkout(s.item),event=await f.event(id);event.data.object.amount_total=1;
   assert.equal(await f.webhook(event),409);assert.equal((await f.db.one('orders',{id})).status,'pending');assert.equal(await f.db.count('entitlements'),0);
 });
+
+test('Stripe test configuration is required and status exposes no credentials',async t=>{
+  const f=await fixture(t,{webhookSecret:''});
+  const status=await f.api('/payments/status');assert.deepEqual(status.data,{mode:'test',ready:false});
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body:{bookId:randomUUID()},actor:f.reader})).status,503);
+  assert.equal(await f.db.count('orders'),0);
+});
+
+test('repeated and concurrent checkout attempts reuse one Stripe session and preserve purchase ownership',async t=>{
+  const f=await fixture(t),s=await f.sale(),attemptId=randomUUID(),body={bookId:s.item.id,attemptId};
+  const results=await Promise.all([1,2].map(()=>f.api('/payments/checkout',{method:'POST',body,actor:f.reader})));
+  assert.ok(results.every(r=>r.status===201));assert.equal(results[0].data.orderId,results[1].data.orderId);
+  assert.equal(await f.db.count('orders'),1);assert.equal(f.checkoutSessions.size,1);assert.equal(await f.db.count('order_editions'),2);
+  const again=await f.api('/payments/checkout',{method:'POST',body,actor:f.reader});assert.deepEqual(again.data,results[0].data);
+  const other=await f.api('/payments/checkout',{method:'POST',body,actor:f.other});assert.equal(other.status,201);assert.notEqual(other.data.orderId,again.data.orderId);
+});
+
+test('checkout retry recovers a lost Stripe response using the original price and edition snapshot',async t=>{
+  const f=await fixture(t,{throwAfterCheckoutOnce:true}),s=await f.sale(),attemptId=randomUUID(),body={bookId:s.item.id,attemptId};
+  assert.equal((await f.api('/payments/checkout',{method:'POST',body,actor:f.reader})).status,502);
+  const saved=await f.db.one('orders',{user_id:f.reader.user.id,checkout_attempt:attemptId});assert.equal(saved.amount,1000);
+  await f.db.update('content',{id:s.item.id},{$set:{published_payload:null,published_slug:null}});
+  const recovered=await f.api('/payments/checkout',{method:'POST',body,actor:f.reader});assert.equal(recovered.status,201);assert.equal(recovered.data.orderId,saved.id);
+  assert.equal(f.checkoutSessions.size,1);assert.equal(await f.db.count('orders'),1);
+});
+
+test('live events, unexpected Checkout modes and missing PaymentIntents cannot grant books',async t=>{
+  const f=await fixture(t),s=await f.sale(),id=await f.checkout(s.item);
+  for(const mutate of [e=>e.livemode=true,e=>e.data.object.mode='subscription',e=>e.data.object.payment_intent=null]){
+    const event=await f.event(id);mutate(event);assert.equal(await f.webhook(event),400);
+  }
+  assert.equal((await f.db.one('orders',{id})).status,'pending');assert.equal(await f.db.count('entitlements'),0);
+  assert.equal(await f.webhook(await f.event(id)),200);assert.equal(await f.db.count('entitlements'),2);
+});
 test('HEAD and ranges cannot spend a single-use download and legacy paid orders inherit no files',async t=>{
   const f=await fixture(t),s=await f.paid(),item=(await f.library()).data.items[0],url=(await f.link(item.id)).data.url;
   assert.equal((await f.api(url,{method:'HEAD',actor:f.reader,raw:true})).status,405);
@@ -368,4 +690,186 @@ test('HEAD and ranges cannot spend a single-use download and legacy paid orders 
   const response=await f.api(url,{actor:f.reader,raw:true});assert.equal(response.status,200);await response.arrayBuffer();
   await f.db.insert('orders',{id:randomUUID(),user_id:f.other.user.id,book_id:s.item.id,amount:1000,currency:'usd',status:'paid',created_at:Date.now()});
   assert.equal((await f.api('/library',{actor:f.other})).data.items.length,0);
+});
+
+test('MFA settings let a reader enroll, require a second factor at login, cancel pending setup and disable securely',async t=>{
+  const f=await fixture(t),actor=f.reader;
+  assert.deepEqual((await f.api('/auth/mfa/status',{actor})).data,{enabled:false,required:false});
+  assert.equal((await f.api('/auth/mfa/enroll',{method:'POST',body:{password},actor,csrf:false})).status,403);
+  assert.equal((await f.api('/users/me',{method:'PATCH',body:{mfa_opt_out:true},actor})).status,400);
+  const start=await f.api('/auth/mfa/enroll',{method:'POST',body:{password},actor});assert.equal(start.status,202);
+  const setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:start.data.challenge}});assert.equal(setup.status,200);
+  assert.equal((await f.api('/auth/mfa/enroll/cancel',{method:'POST',body:{},actor})).status,204);
+  assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:start.data.challenge,code:totp(setup.data.secret)}})).status,401);
+  const next=await f.api('/auth/mfa/enroll',{method:'POST',body:{password},actor}),key=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge:next.data.challenge}});assert.notEqual(key.data.secret,setup.data.secret);
+  const enabled=await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:next.data.challenge,code:totp(key.data.secret)}});assert.equal(enabled.status,200);assert.equal(enabled.data.recoveryCodes.length,10);
+  const session={cookie:enabled.cookie,csrfToken:enabled.data.csrfToken};assert.equal((await f.api('/auth/me',{actor})).status,401);assert.equal((await f.api('/admin/content/books',{actor:session})).status,403);
+  assert.deepEqual((await f.api('/auth/mfa/status',{actor:session})).data,{enabled:true,required:true});
+  const primary=await f.primary('reader');assert.equal(primary.status,202);assert.equal(primary.cookie,undefined);
+  const login=await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:primary.data.challenge,code:enabled.data.recoveryCodes[0]}});assert.equal(login.status,200);
+  const signed={cookie:login.cookie,csrfToken:login.data.csrfToken};
+  const disabled=await f.api('/auth/mfa/disable',{method:'POST',body:{password,code:enabled.data.recoveryCodes[1]},actor:signed});assert.equal(disabled.status,200);
+  assert.equal((await f.api('/auth/me',{actor:session})).status,401);assert.equal((await f.api('/auth/me',{actor:signed})).status,401);
+  assert.equal((await f.primary('reader')).status,200);assert.equal(await f.db.count('mfa_recovery',{user_id:actor.user.id}),0);assert.equal(await f.db.count('mfa_secrets',{user_id:actor.user.id}),0);
+});
+
+test('MFA settings support owner/editor opt-out without weakening role, CSRF or private-preview permissions',async t=>{
+  const f=await fixture(t),sale=await articleSale(f);
+  assert.equal((await f.api('/auth/mfa/status')).status,401);
+  for(const role of ['owner','editor']){
+    const actor=role==='owner'?sale.owner:await f.staff(role),body={password,code:actor.recoveryCodes[0]};
+    const pending=await f.primary(role);assert.equal(pending.status,202);
+    assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body,actor,csrf:false})).status,403);
+    assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body:{...body,userId:f.reader.user.id},actor})).status,400);
+    assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body,actor,headers:{Origin:'https://untrusted.example'}})).status,403);
+    const result=await f.api('/auth/mfa/disable',{method:'POST',body,actor});assert.equal(result.status,200);
+    const replacement={cookie:result.cookie,csrfToken:result.data.csrfToken};
+    assert.equal((await f.api('/auth/me',{actor})).status,401);assert.equal((await f.api('/admin/content/books',{actor:replacement})).status,200);
+    assert.equal((await f.primary(role)).status,200);
+    const audio=await f.api(`/articles/${sale.item.id}/narration/en?preview=1`,{actor:replacement,raw:true});assert.equal(audio.status,200);await audio.arrayBuffer();
+    assert.equal((await f.api('/auth/mfa/verify',{method:'POST',body:{challenge:pending.data.challenge,code:actor.recoveryCodes[1]}})).status,401);
+    assert.equal((await f.db.one('users',{id:actor.user.id})).mfa_opt_out,true);
+  }
+  assert.equal((await f.api('/admin/content/books',{actor:f.reader})).status,403);
+  assert.equal(await f.db.count('audit',{action:'mfa.disabled'}),2);
+});
+
+test('MFA disable requires password and an unused factor; lockout cannot be bypassed by re-enrollment',async t=>{
+  const f=await fixture(t),actor=await f.staff(),code=actor.recoveryCodes[0];
+  assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body:{password:'wrong-password',code},actor})).status,401);
+  assert.equal(await f.db.count('mfa_recovery',{user_id:actor.user.id,code_hash:digest(code)}),1);
+  for(let i=0;i<4;i++){const result=await f.api('/auth/mfa/disable',{method:'POST',body:{password,code:'not-a-valid-code'},actor});assert.equal(result.status,i===3?429:401);}
+  assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body:{password,code},actor})).data.error.code,'MFA_LOCKED');
+  assert.equal((await f.api('/auth/mfa/enroll',{method:'POST',body:{password},actor})).status,429);
+  assert.equal(await f.db.count('mfa_secrets',{user_id:actor.user.id}),1);
+  await f.db.update('mfa_attempts',{user_id:actor.user.id},{$set:{locked_until:Date.now()-1}});
+  assert.equal((await f.api('/auth/mfa/disable',{method:'POST',body:{password,code},actor})).status,200);
+});
+
+test('MFA disable rolls back secrets, recovery codes, preference and sessions on audit failure',async t=>{
+  const f=await fixture(t),actor=await f.staff(),insert=f.db.insert;
+  f.db.insert=async(name,row)=>{if(name==='audit'&&row.action==='mfa.disabled')throw Error('Synthetic audit failure');return insert(name,row);};
+  const result=await f.api('/auth/mfa/disable',{method:'POST',body:{password,code:actor.recoveryCodes[0]},actor});assert.equal(result.status,500);f.db.insert=insert;
+  assert.equal(await f.db.count('mfa_secrets',{user_id:actor.user.id}),1);assert.equal(await f.db.count('mfa_recovery',{user_id:actor.user.id}),10);
+  assert.notEqual((await f.db.one('users',{id:actor.user.id})).mfa_opt_out,true);assert.equal((await f.api('/auth/me',{actor})).status,200);
+});
+
+test('concurrent MFA disabling succeeds once and old sessions cannot change security afterward',async t=>{
+  const f=await fixture(t),actor=await f.staff(),body={password,code:actor.recoveryCodes[0]};
+  const results=await Promise.all([f.api('/auth/mfa/disable',{method:'POST',body,actor}),f.api('/auth/mfa/disable',{method:'POST',body,actor})]);
+  assert.equal(results.filter(result=>result.status===200).length,1);assert.ok(results.every(result=>[200,401,409].includes(result.status)));
+  assert.equal(await f.db.count('audit',{action:'mfa.disabled'}),1);
+  assert.equal((await f.api('/auth/mfa/enroll',{method:'POST',body:{password},actor})).status,401);
+});
+
+test('dedicated admin login rejects readers and shares verified staff accounts, MFA and logout',async t=>{
+  const f=await fixture(t);
+  const denied=await f.api('/auth/admin/login',{method:'POST',body:{email:'reader@example.com',password}});
+  assert.equal(denied.status,403);assert.equal(denied.cookie,undefined);assert.match(denied.headers.get('cache-control'),/no-store/);
+  assert.equal((await f.api('/admin/session',{actor:f.reader})).status,403);
+  assert.equal((await f.api('/admin/session')).status,401);
+  assert.equal((await f.api('/users/me',{actor:f.reader,method:'PATCH',body:{role:'owner'}})).status,400);
+  assert.equal((await f.db.one('users',{id:f.reader.user.id})).role,'reader');
+  for(const role of ['owner','editor']){
+    const first=await f.api('/auth/admin/login',{method:'POST',body:{email:role+'@example.com',password}});assert.equal(first.status,202);
+    const challenge=first.data.challenge,setup=await f.api('/auth/mfa/setup',{method:'POST',body:{challenge}});
+    const verified=await f.api('/auth/mfa/verify',{method:'POST',body:{challenge,code:totp(setup.data.secret)}});assert.equal(verified.status,200);
+    const actor={cookie:verified.cookie,csrfToken:verified.data.csrfToken};
+    assert.equal((await f.api('/admin/session',{actor})).data.user.role,role);
+    assert.equal((await f.api('/auth/me',{actor})).data.user.role,role);
+    assert.equal((await f.api('/admin/content/books',{actor})).status,200);
+    assert.equal((await f.api('/admin/users',{actor})).status,role==='owner'?200:403);
+    const out=await f.api('/auth/logout',{actor,method:'POST'});assert.equal(out.status,204);
+    const after=await f.api('/admin/content/books',{actor});assert.equal(after.status,401);assert.match(after.headers.get('cache-control'),/no-store/);
+  }
+});
+
+test('admin portal rejects unverified and suspended accounts and rechecks role during MFA and session requests',async t=>{
+  const f=await fixture(t),owner=await f.db.one('users',{email:'owner@example.com'});
+  const login=()=>f.api('/auth/admin/login',{method:'POST',body:{email:owner.email,password}});
+  await f.db.update('users',{id:owner.id},{$set:{verified:0}});assert.equal((await login()).status,403);
+  await f.db.update('users',{id:owner.id},{$set:{verified:1,suspended:1}});assert.equal((await login()).status,401);
+  await f.db.update('users',{id:owner.id},{$set:{suspended:0}});
+  const first=await login(),challenge=first.data.challenge;assert.equal(first.status,202);
+  await f.db.update('users',{id:owner.id},{$set:{role:'reader'}});
+  assert.equal((await f.api('/auth/mfa/setup',{method:'POST',body:{challenge}})).status,403);
+  await f.db.update('users',{id:owner.id},{$set:{role:'owner',mfa_opt_out:true}});
+  const valid=await login();assert.equal(valid.status,200);const actor={cookie:valid.cookie,csrfToken:valid.data.csrfToken};
+  assert.equal((await f.api('/admin/session',{actor})).status,200);
+  await f.db.update('users',{id:owner.id},{$set:{role:'reader'}});assert.equal((await f.api('/admin/session',{actor})).status,403);
+  await f.db.update('users',{id:owner.id},{$set:{role:'owner'}});await f.db.update('sessions',{user_id:owner.id},{$set:{expires_at:Date.now()-1000}});
+  assert.equal((await f.api('/admin/session',{actor})).status,401);
+  const malicious=await f.api('/auth/admin/login',{method:'POST',headers:{Origin:'https://untrusted.example'},body:{email:owner.email,password}});assert.equal(malicious.status,403);
+});
+
+test('free-form page names publish with safe English, Urdu and symbol-derived links',async t=>{
+ const f=await fixture(t),actor=await f.staff();
+ for(const name of ['میری پہلی کتاب!','My Book (2026) #1','🌹✨']){
+  const form=blankContent();form.slug=name;form.translations.en={title:name,summary:'',body:'Page-name regression text.',audioUrl:'https://example.com/recording.mp3'};
+  const data=cleanContent(form),created=await f.api('/admin/content/blogs',{method:'POST',actor,body:data});assert.equal(created.status,201);
+  assert.equal(created.data.item.translations.en.title,name);
+  assert.equal((await f.api(`/admin/content/${created.data.item.id}/publish`,{method:'POST',actor,body:{}})).status,200);
+  const page=await f.api('/content/blogs/'+encodeURIComponent(data.slug));assert.equal(page.status,200);assert.equal(page.data.item.translations.en.title,name);
+ }
+ for(const slug of ['../escape','a/b','name?query','name#fragment'])assert.equal((await f.api('/admin/content/blogs',{method:'POST',actor,body:{...f.draft(),slug}})).status,400);
+});
+
+const membershipRecord=(userId,changes={})=>({user_id:userId,plan:'articles-monthly',livemode:false,stripe_subscription_id:'sub_'+randomUUID(),last_paid_invoice_id:'in_'+randomUUID(),status:'active',paid_period_start:Date.now()-60000,paid_through:Date.now()+3600000,cancel_at_period_end:false,revoked_at:null,...changes});
+
+test('membership foundation status is private, read-only and cannot be self-assigned',async t=>{
+ const f=await fixture(t);
+ const guest=await f.api('/memberships/me');assert.equal(guest.status,401);assert.match(guest.headers.get('cache-control'),/no-store/);
+ const empty=await f.api('/memberships/me',{actor:f.reader});assert.equal(empty.status,200);assert.deepEqual(empty.data,{active:false,status:'none',plan:null,paidThrough:null,cancelAtPeriodEnd:false,checkoutEnabled:false});
+ await f.db.insert('memberships',membershipRecord(f.other.user.id));
+ assert.equal((await f.api('/memberships/me?userId='+f.other.user.id,{actor:f.reader})).data.active,false);
+ const own=await f.api('/memberships/me',{actor:f.other});assert.equal(own.data.active,true);assert.equal(own.data.checkoutEnabled,false);assert.equal(JSON.stringify(own.data).includes('sub_'),false);
+ assert.equal((await f.api('/users/me',{actor:f.reader,method:'PATCH',body:{membership:{active:true}}})).status,400);
+ assert.equal((await f.api('/memberships/me',{actor:f.reader,method:'PATCH',body:{active:true}})).status,404);
+ assert.equal(await f.db.count('memberships',{user_id:f.reader.user.id}),0);
+ await assert.rejects(f.db.insert('memberships',membershipRecord(f.other.user.id)),error=>error.code===11000);
+ await f.db.update('users',{id:f.reader.user.id},{$set:{verified:0}});assert.equal((await f.api('/memberships/me',{actor:f.reader})).status,403);
+});
+
+test('membership foundation unlocks published paid text and narration without granting ownership or books',async t=>{
+ const f=await fixture(t),{item,owner}=await articleSale(f);await f.db.insert('memberships',membershipRecord(f.reader.user.id));
+ const access=await f.api(`/articles/${item.id}/access`,{actor:f.reader});assert.deepEqual(access.data,{owned:false,canRead:true,accessSource:'membership'});
+ const read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.status,200);assert.equal(read.data.item.purchased,false);assert.equal(read.data.item.accessSource,'membership');assert.match(read.data.item.translations.en.body,/hiddenorchidphrase/);
+ for(const language of ['en','ur']){const response=await f.api(`/articles/${item.id}/narration/${language}`,{actor:f.reader,headers:{Range:'bytes=0-15'},raw:true});assert.equal(response.status,206);await response.arrayBuffer();}
+ assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.other})).status,403);
+ assert.equal((await f.api('/articles/purchases',{actor:f.reader})).data.items.length,0);
+ assert.equal((await f.library()).data.items.length,0);
+ const book=await f.book(owner);assert.equal((await f.api(`/articles/${book.id}/read`,{actor:f.reader})).status,403);
+ const draft=await f.api('/admin/content/articles',{method:'POST',actor:owner,body:{...f.draft('member-hidden-draft'),paid:true,priceMinor:500,currency:'usd'}});assert.equal(draft.status,201);
+ assert.equal((await f.api(`/articles/${draft.data.item.id}/read`,{actor:f.reader})).status,403);
+ assert.equal((await f.api(`/articles/${item.id}/access`)).status,401);
+ const publicPage=await f.api('/content/articles/'+item.slug);assert.equal(publicPage.data.item.locked,true);assert.equal(JSON.stringify(publicPage.data).includes('hiddenorchidphrase'),false);
+});
+
+test('membership foundation enforces paid periods, cancellation, revocation and payment proof for text and audio',async t=>{
+ const f=await fixture(t),{item}=await articleSale(f);await f.db.insert('memberships',membershipRecord(f.reader.user.id));
+ for(const changes of [{paid_through:Date.now()-1},{status:'canceled'},{status:'incomplete'},{status:'incomplete_expired'},{status:'unpaid'},{status:'paused'},{revoked_at:Date.now()},{last_paid_invoice_id:null},{paid_period_start:Date.now()+3600000},{livemode:true}]){
+  await f.db.update('memberships',{user_id:f.reader.user.id},{$set:membershipRecord(f.reader.user.id,changes)});
+  assert.equal((await f.api('/memberships/me',{actor:f.reader})).data.active,false,JSON.stringify(changes));
+  assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+  const audio=await f.api(`/articles/${item.id}/narration/en`,{actor:f.reader,raw:true});assert.equal(audio.status,403);await audio.arrayBuffer();
+ }
+ for(const changes of [{cancel_at_period_end:true},{status:'past_due'}]){
+  await f.db.update('memberships',{user_id:f.reader.user.id},{$set:membershipRecord(f.reader.user.id,changes)});assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,200);
+ }
+ await f.db.update('memberships',{user_id:f.reader.user.id},{$set:{paid_through:Date.now()-1}});assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+ await f.db.update('memberships',{user_id:f.reader.user.id},{$set:membershipRecord(f.reader.user.id)});
+ const owner=await f.staff();assert.equal((await f.api(`/admin/content/${item.id}/unpublish`,{actor:owner,method:'POST',body:{}})).status,200);
+ assert.equal((await f.api(`/articles/${item.id}/access`,{actor:f.reader})).data.canRead,false);assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+});
+
+test('membership foundation preserves purchased editions after expiry and falls back after refund only with paid access',async t=>{
+ const f=await fixture(t),{item,owner}=await articleSale(f);
+ const checkout=await f.api('/payments/checkout',{method:'POST',body:{articleId:item.id},actor:f.reader});assert.equal(checkout.status,201);assert.equal(await f.webhook(await f.event(checkout.data.orderId)),200);
+ await f.db.insert('memberships',membershipRecord(f.reader.user.id));
+ const translations=structuredClone(item.translations);translations.en.body='Updated member edition';assert.equal((await f.save(item,owner,{translations})).status,200);assert.equal((await f.api(`/admin/content/${item.id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);
+ let read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.data.item.accessSource,'purchase');assert.match(read.data.item.translations.en.body,/hiddenorchidphrase/);
+ await f.db.update('memberships',{user_id:f.reader.user.id},{$set:{paid_through:Date.now()-1}});read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.data.item.accessSource,'purchase');
+ await f.db.update('memberships',{user_id:f.reader.user.id},{$set:membershipRecord(f.reader.user.id)});assert.equal(await f.webhook(f.refund(checkout.data.orderId)),200);
+ read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.data.item.accessSource,'membership');assert.equal(read.data.item.translations.en.body,'Updated member edition');assert.equal(read.data.item.purchased,false);
+ await f.db.update('memberships',{user_id:f.reader.user.id},{$set:{revoked_at:Date.now()}});assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
 });

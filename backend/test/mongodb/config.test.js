@@ -12,5 +12,8 @@ test('private Render config requires HTTPS, durable media, stable MFA key and HT
     }
     process.env={...valid,DEPLOYMENT_MODE:''};assert.throws(()=>loadConfig(),/Production release blocked/);
     process.env={...valid,STRIPE_SECRET_KEY:'sk_live_forbidden'};assert.throws(()=>loadConfig(),/Only Stripe test keys/);
+    process.env={...valid,STRIPE_SECRET_KEY:'rk_live_forbidden'};assert.throws(()=>loadConfig(),/Only Stripe test keys/);
+    process.env={...valid,STRIPE_SECRET_KEY:'rk_test_fixture'};assert.equal(loadConfig().stripeKey,'rk_test_fixture');
+    process.env={...valid,STRIPE_SECRET_KEY:'rkcs_test_fixture'};assert.equal(loadConfig().stripeKey,'rkcs_test_fixture');
   } finally { process.env=previous; }
 });

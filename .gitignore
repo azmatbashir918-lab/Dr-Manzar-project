@@ -22,3 +22,23 @@ frontend/dist/
 backend/tools/
 frontend/.env*
 !frontend/.env.example
+
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Deployment configuration
+.vercel/
+
+# Local editor settings
+.vscode/
+
+# Private keys
+*.pem
+*.key
+*.p12
+*.pfx

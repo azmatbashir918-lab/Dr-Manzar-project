@@ -4,11 +4,13 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import { z,ZodError } from 'zod';
-import Stripe from 'stripe';
+import { createStripeClient } from './stripe-client.js';
 import { randomUUID } from 'node:crypto';
 import { publicUser } from './security.js';
 import * as schemas from './schemas.js';
 import { installAuth } from './auth-routes.js';
+import {createPaidArticles} from './paid-articles.js';
+import {createMemberships} from './memberships.js';
 import { createPayments } from './payments.js';
 import { createCoverHandlers,coverPath } from './covers.js';
 import { createAudioHandlers,audioPath } from './audio.js';
@@ -19,11 +21,16 @@ import { testingAccess } from './testing-access.js';
 import { resolve } from 'node:path';
 
 const fail=(status,message)=>Object.assign(new Error(message),{status});
-const kinds=new Set(['books','articles','pages','videos']);
+const kinds=new Set(['books','articles','blogs','pages','videos']);
 const paging=req=>({limit:Math.min(100,Math.max(1,Math.trunc(Number(req.query.limit)||20))),skip:Math.max(0,Math.trunc(Number(req.query.offset)||0))});
 const view=row=>({id:row.id,kind:row.kind,...row.payload,createdAt:row.created_at,updatedAt:row.updated_at});
-const publicView=row=>{const data={...row.published_payload},digitalLanguages=Object.keys(data.digitalFileIds||{});delete data.digitalFileIds;return{id:row.id,kind:row.kind,...data,digitalLanguages,createdAt:row.created_at,updatedAt:row.updated_at};};
-export function createApp({db,config,sendMail,stripe=config.stripeKey?new Stripe(config.stripeKey):null}){
+const publicView=row=>{
+  const data=structuredClone(row.published_payload),digitalLanguages=Object.keys(data.digitalFileIds||{});delete data.digitalFileIds;
+  const locked=row.kind==='articles'&&data.paid===true;
+  if(locked)for(const v of Object.values(data.translations)){v.body=v.preview||'';delete v.audioUrl;}
+  return{id:row.id,kind:row.kind,...data,digitalLanguages,locked,createdAt:row.created_at,updatedAt:row.updated_at};
+};
+export function createApp({db,config,sendMail,stripe=createStripeClient(config.stripeKey)}){
   if(db.kind!=='mongodb')throw new Error('The API requires the MongoDB data store.');
   const app=express();app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:{directives:{
     'style-src':["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
@@ -43,13 +50,21 @@ export function createApp({db,config,sendMail,stripe=config.stripeKey?new Stripe
   const storage=config.mediaStorage || (config.mediaStorageMode==='mongodb'?createMediaStorage(db.database):undefined);
   const covers=createCoverHandlers({db,directory:config.coverDirectory,audit,storage}),narration=createAudioHandlers({db,config:{...config,mediaStorage:storage},audit});
   const privateBooks=createPrivateBookHandlers({db,directory:config.privateBookDirectory,audit,storage}),library=createLibrary({db,directory:config.privateBookDirectory,audit,storage});
-  const payments=createPayments({db,config,stripe,library,privateBooks});
+  const memberships=createMemberships({db});
+  const articles=createPaidArticles({db,narration,memberships});
+  const payments=createPayments({db,config,stripe,library,privateBooks,articles});
+  app.get('/api/v1/payments/status',(req,res)=>res.set('Cache-Control','no-store').json({mode:'test',ready:Boolean(stripe&&config.webhookSecret)}));
   app.get('/api/v1/media/covers/:filename',covers.serve);app.get('/api/v1/media/narration/:filename',narration.serve);
   app.post('/api/v1/payments/webhook',express.raw({type:'application/json',limit:'1mb'}),payments.webhook);
   app.use(express.json({limit:'256kb'}));app.use(cookieParser());
   const {auth,verified,csrf,staff,owner,staffMfa}=installAuth(app,{db,config,sendMail,audit,limiter});
   app.get('/api/v1/health',async(req,res)=>{await db.database.command({ping:1});res.json({status:'ok',version:'0.2.0',database:'mongodb',mode:config.privateTesting?'private-testing':'development'});});
-  app.use(['/api/v1/library','/api/v1/downloads'],(req,res,next)=>{res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});next();});
+  app.use(['/api/v1/library','/api/v1/downloads','/api/v1/memberships'],(req,res,next)=>{res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});next();});
+  app.get('/api/v1/articles/purchases',auth,verified,articles.list);
+  app.get('/api/v1/memberships/me',auth,verified,memberships.status);
+  app.get('/api/v1/articles/:id/access',auth,verified,articles.access);
+  app.get('/api/v1/articles/:id/read',auth,verified,articles.read);
+  app.get('/api/v1/articles/:id/narration/:language',auth,verified,articles.audio);
   app.get('/api/v1/library',auth,verified,library.list);
   app.post('/api/v1/library/:id/download-links',limiter(20),auth,verified,csrf,library.issue);
   app.head('/api/v1/downloads/:token',(req,res)=>res.status(405).set('Allow','GET').end());
@@ -57,22 +72,40 @@ export function createApp({db,config,sendMail,stripe=config.stripeKey?new Stripe
   app.get('/api/v1/content/:kind',async(req,res)=>{
     if(!kinds.has(req.params.kind))throw fail(404,'Not found');
     const {limit,skip}=paging(req),search=z.string().max(120).parse(req.query.q||''),filter={kind:req.params.kind,published_payload:{$ne:null}};
-    if(search){const regex=search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');filter.$or=['en','ur'].flatMap(lang=>['title','summary','body'].map(field=>({[`published_payload.translations.${lang}.${field}`]:{$regex:regex,$options:'i'}})));}
-    res.json({items:(await db.many('content',filter,{sort:{created_at:-1},limit,skip})).map(publicView),limit,offset:skip});
+    if(req.query.featured==='true')filter['published_payload.featured']=true;
+    if(search){const regex=search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');filter.$or=['en','ur'].flatMap(lang=>['title','summary','preview','body'].map(field=>field==='body'?{$and:[{'published_payload.paid':{$ne:true}},{[`published_payload.translations.${lang}.${field}`]:{$regex:regex,$options:'i'}}]}:{[`published_payload.translations.${lang}.${field}`]:{$regex:regex,$options:'i'}}));}
+    const category=z.string().max(80).parse(req.query.category||'');
+    if(category)filter['published_payload.category']=category;
+    const sort=z.enum(['newest','oldest','title']).parse(req.query.sort||'newest');
+    const language=z.enum(['en','ur']).parse(req.query.language||'en');
+    const sorting=sort==='oldest'?{created_at:1,id:1}:sort==='title'?{[`published_payload.translations.${language}.title`]:1,id:1}:{created_at:-1,id:1};
+    const [rows,total,categories]=await Promise.all([
+      db.many('content',filter,{sort:sorting,limit,skip}),db.count('content',filter),
+      db.aggregate('content',[{$match:{kind:req.params.kind,published_payload:{$ne:null},'published_payload.category':{$nin:['',null]}}},{$group:{_id:'$published_payload.category'}},{$sort:{_id:1}}])
+    ]);
+    res.json({items:rows.map(publicView),total,categories:categories.map(row=>row._id).filter(Boolean),limit,offset:skip});
   });
   app.get('/api/v1/content/:kind/:slug',async(req,res)=>{const row=await db.one('content',{kind:req.params.kind,published_slug:req.params.slug,published_payload:{$ne:null}});if(!row)throw fail(404,'Content not found');res.json({item:publicView(row)});});
   app.post('/api/v1/enquiries',limiter(5,3600000),async(req,res)=>{const data=schemas.enquiry.parse(req.body),id=randomUUID();await db.insert('enquiries',{id,...data,status:'new',created_at:Date.now()});res.status(201).json({message:'Enquiry received',id});});
   app.use('/api/v1/admin',auth,verified,staff,staffMfa,(req,res,next)=>{res.set('Cache-Control','no-store');return['GET','HEAD','OPTIONS'].includes(req.method)?next():csrf(req,res,next);});
+  app.get('/api/v1/admin/session',(req,res)=>res.json({user:publicUser(req.user),csrfToken:req.session.csrf}));
   app.post('/api/v1/admin/uploads/covers',limiter(20,3600000),covers.capacity,covers.multipart,covers.upload);
+  app.post('/api/v1/admin/uploads/article-narration/:language',limiter(20,3600000),(req,res,next)=>{req.privateNarration=true;next();},narration.capacity,narration.multipart,narration.upload);
   app.post('/api/v1/admin/uploads/narration/:language',limiter(20,3600000),narration.capacity,narration.multipart,narration.upload);
   app.post('/api/v1/admin/books/:bookId/files/:language',limiter(20,3600000),privateBooks.admission,privateBooks.multipart,privateBooks.upload);
   app.get('/api/v1/admin/books/:bookId/files',privateBooks.list);
   app.get('/api/v1/admin/books/:bookId/files/:fileId/download',privateBooks.download);
   async function checkContent(kind,id,data){
+    if(data.paid&&kind!=='articles')throw fail(400,'Only articles can use paid article access');
+    if(kind==='articles'&&data.paid&&data.status==='published')for(const v of Object.values(data.translations)){
+      const file=v.audioUrl&&audioPath.test(v.audioUrl)?await db.one('narration_uploads',{filename:v.audioUrl.split('/').at(-1),private:1}):null;
+      if(!file)throw fail(400,'Paid articles require private narration uploads for each language. Re-upload public recordings using the paid article upload.');
+    }
     if(data.coverUrl&&coverPath.test(data.coverUrl)&&!await db.one('cover_uploads',{filename:data.coverUrl.split('/').at(-1)}))throw fail(400,'Uploaded cover does not exist');
     for(const [language,v]of Object.entries(data.translations))if(v?.audioUrl&&audioPath.test(v.audioUrl)){
       const row=await db.one('narration_uploads',{filename:v.audioUrl.split('/').at(-1)});
       if(!row)throw fail(400,'Uploaded narration does not exist');if(row.language!==language)throw fail(400,'Uploaded narration language must match the content language');
+      if(row.private===1&&!data.paid&&data.status==='published')throw fail(400,'Private article narration cannot be published as free audio. Upload a public recording instead.');
     }
     if(data.digitalAvailable&&kind!=='books')throw fail(400,'Only books can be sold as digital editions');
     await privateBooks.validateReferences(kind,id,data);
@@ -123,13 +156,14 @@ export function createApp({db,config,sendMail,stripe=config.stripeKey?new Stripe
   app.get('/api/v1/admin/audit',owner,async(req,res)=>res.json({items:await db.many('audit',{}, {...paging(req),sort:{created_at:-1}})}));
   app.get('/api/v1/admin/orders',owner,async(req,res)=>res.json({items:await db.many('orders',{}, {...paging(req),sort:{created_at:-1}})}));
   app.post('/api/v1/payments/checkout',limiter(10),auth,verified,csrf,payments.checkout);
-  app.get('/api/v1/orders',auth,async(req,res)=>{res.set('Cache-Control','no-store');res.json({items:await db.many('orders',{user_id:req.user.id},{...paging(req),sort:{created_at:-1},projection:{_id:0,id:1,book_id:1,amount:1,currency:1,status:1,created_at:1}})});});
-  app.get('/api/v1/orders/:id',auth,async(req,res)=>{res.set('Cache-Control','no-store');const order=await db.one('orders',{id:req.params.id,user_id:req.user.id},{projection:{_id:0,id:1,book_id:1,amount:1,currency:1,status:1,created_at:1}});if(!order)throw fail(404,'Order not found');res.json({order});});
+  app.get('/api/v1/orders',auth,async(req,res)=>{res.set('Cache-Control','no-store');res.json({items:await db.many('orders',{user_id:req.user.id},{...paging(req),sort:{created_at:-1},projection:{_id:0,id:1,book_id:1,article_id:1,content_kind:1,amount:1,currency:1,status:1,created_at:1}})});});
+  app.get('/api/v1/orders/:id',auth,async(req,res)=>{res.set('Cache-Control','no-store');const order=await db.one('orders',{id:req.params.id,user_id:req.user.id},{projection:{_id:0,id:1,book_id:1,article_id:1,content_kind:1,amount:1,currency:1,status:1,created_at:1}});if(!order)throw fail(404,'Order not found');res.json({order});});
   app.use('/api',(req,res)=>res.status(404).json({error:{message:'Endpoint not found'}}));
   if(config.frontendDirectory){
     app.use(express.static(config.frontendDirectory,{index:false,dotfiles:'deny'}));
     app.get('/{*path}',(req,res,next)=>{
       if(!req.accepts('html'))return next();
+      if(/^\/(admin|account|login)(\/|$)/.test(req.path)||/^\/(en|ur)\/(admin|account|sign-in)(\/|$)/.test(req.path))res.set('Cache-Control','private, no-store');
       res.sendFile(resolve(config.frontendDirectory,'index.html'));
     });
   }
@@ -138,6 +172,7 @@ export function createApp({db,config,sendMail,stripe=config.stripeKey?new Stripe
     if(res.headersSent)return next(error);
     if(error instanceof ZodError)return res.status(400).json({error:{message:'Validation failed',issues:error.issues.map(i=>({path:i.path,message:i.message}))}});
     if(error.code===11000)return res.status(409).json({error:{message:'Record conflicts with an existing record'}});
+    if(error.code==='MFA_LOCKED')return res.status(429).set('Retry-After',String(error.retryAfterSeconds)).json({error:{message:error.message,code:'MFA_LOCKED',lockedUntil:error.lockedUntil,retryAfterSeconds:error.retryAfterSeconds}});
     const status=error.status||500;if(status>=500)console.error(JSON.stringify({event:'request_failed',requestId:req.requestId,name:error.name}));
     res.status(status).json({error:{message:status>=500&&status!==503?'Service temporarily unavailable':error.message}});
   });return app;

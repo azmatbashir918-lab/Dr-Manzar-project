@@ -1,0 +1,128 @@
+/* English rollout only. Keep every rule language-scoped until the Urdu design phase. */
+html[lang=en] .site-shell{
+ --ornate-frame:#bb8741;--ornate-paper:#fff5e4;
+ background-color:#fff1d8;
+ background-image:url('/images/ornate/parchment-garden.webp'),url('/images/ornate/damask.svg');
+ background-size:100% auto,160px;background-position:center top;background-repeat:repeat-y,repeat;
+}
+html[lang=en] .site-shell .site-header{
+ background-image:linear-gradient(100deg,#1b0e06f5,#351b0de8,#1b0e06f5),url('/images/ornate/damask.svg');
+ border-bottom:2px solid #c6994e;box-shadow:0 4px 20px #2c170944,inset 0 -5px 0 #d3a85a19;
+}
+html[lang=en] .site-shell .site-header:before{content:'';position:absolute;inset:5px;pointer-events:none;background:url('/images/ornate/corner.svg') left top/57px no-repeat,url('/images/ornate/corner-br.svg') right bottom/57px no-repeat;opacity:.75;z-index:-1}
+html[lang=en] .site-shell .main-nav{gap:20px}
+html[lang=en] .site-shell .main-nav a{padding:11px 13px;border:1px solid transparent;border-radius:3px;line-height:1.5}
+html[lang=en] .site-shell .main-nav a.active{background:linear-gradient(135deg,#7e261c,#4c170f);border-color:#d3a14e;color:#fff3d4;box-shadow:inset 0 0 0 3px #c0914728,0 3px 10px #0003}
+html[lang=en] .site-shell .main-nav a.active:after{display:none}
+html[lang=en] .site-shell .button{border-color:#b88a42;box-shadow:inset 0 0 0 3px #d6a65d1c,0 4px 10px #5a281b20;border-radius:5px}
+html[lang=en] .site-shell .library-hero{min-height:610px;background-image:linear-gradient(90deg,#1e0c0794 0%,#381b0c55 42%,transparent 74%),url('/images/sunlit/library-hero.webp');border-bottom:2px solid #b9893c}
+html[lang=en] .site-shell .hero-content{padding-block:68px 108px}
+html[lang=en] .site-shell .hero-copy{width:56%;max-width:700px}
+html[lang=en] .site-shell .hero-content h1{font-size:clamp(3rem,4.5vw,4.8rem);line-height:1.12;color:#fff1d5}
+html[lang=en] .site-shell .hero-content .eyebrow{color:#f1c777;letter-spacing:.13em}
+html[lang=en] .site-shell .library-statistics{margin-top:-40px;background:url('/images/ornate/damask.svg'),linear-gradient(115deg,#fff8e7,#f7dfb5,#fff8e7);border:2px solid #bd8a39;border-radius:18px;outline-color:#d8b06d;box-shadow:0 12px 24px #6c3d2333}
+html[lang=en] .site-shell .library-statistics:before{background:url('/images/ornate/corner.svg') left top/72px no-repeat,url('/images/ornate/corner-br.svg') right bottom/72px no-repeat}
+html[lang=en] .site-shell .literary-section{position:relative;margin-block:38px;padding:34px 40px 42px;background:linear-gradient(#fff8eaed,#fff2dcf2),url('/images/ornate/damask.svg');border:1px solid #c89b55;border-radius:8px;box-shadow:inset 0 0 0 6px #b98a3c0a,0 8px 25px #67401a0b}
+html[lang=en] .site-shell .literary-section:before{content:'';position:absolute;inset:6px;pointer-events:none;background:url('/images/ornate/corner.svg') left top/58px no-repeat,url('/images/ornate/corner-br.svg') right bottom/58px no-repeat;opacity:.65}
+html[lang=en] .site-shell #featured-books:before{inset:6px;background:url('/images/ornate/corner.svg') left top/72px no-repeat,url('/images/ornate/corner-br.svg') right bottom/72px no-repeat}
+html[lang=en] .site-shell .literary-section .section-heading h2{display:inline-block;padding:9px 26px;background:linear-gradient(110deg,#6a2318,#49170f);border:1px solid #c89b51;outline:1px solid #b9833c;outline-offset:-5px;border-radius:5px;color:#fff1d1;font-size:clamp(1.7rem,2.6vw,2.6rem);line-height:1.4}
+html[lang=en] .site-shell .literary-section .section-heading .eyebrow{color:#86542b;letter-spacing:.12em;margin-bottom:10px}
+html[lang=en] .site-shell .catalogue-book{border-radius:6px}
+html[lang=en] .site-shell .book-cover{box-shadow:0 12px 20px #4b241b30;border-radius:6px;border:1px solid #a07837}
+html[lang=en] .site-shell .book-caption{padding:15px 8px 4px}
+html[lang=en] .site-shell .editorial-card{border:1px solid #d2b27c;border-radius:8px;background:url('/images/sunlit/parchment.svg'),#fff8e9;box-shadow:0 5px 18px #70431c12;overflow:hidden}
+html[lang=en] .site-shell .author-introduction{position:relative;background:linear-gradient(90deg,#f4dfb9ee,#fff5e4eb),url('/images/literary/article-manuscript.webp') center/cover;border-block:2px solid #c4964b;box-shadow:inset 0 6px 0 #fff5e463,inset 0 -6px 0 #fff5e463}
+html[lang=en] .site-shell .author-introduction-inner{padding-block:48px}
+html[lang=en] .site-shell .author-art{border:1px solid #bc8d46;border-radius:8px;overflow:hidden}
+html[lang=en] .site-shell .media-interlude{padding:36px 40px;margin-block:38px;border:1px solid #c69b5a;border-radius:8px;background:linear-gradient(110deg,#fff5e5ec,#f4e2c5ed),url('/images/ornate/damask.svg')}
+html[lang=en] .site-shell .media-art{border:1px solid #b98a42;border-radius:7px}
+html[lang=en] .site-shell .newsletter{background:linear-gradient(90deg,#f3deb9ed,#fff5e5ef),url('/images/literary/contact-letter.webp') center/cover;border-block:2px solid #bd8e46}
+html[lang=en] .site-shell .scene-heading{position:relative;border-block-end:2px solid #b48a45}
+html[lang=en] .site-shell .scene-heading:after{content:'';position:absolute;inset:12px;pointer-events:none;border:1px solid #be8d4666;background:url('/images/ornate/corner.svg') left top/85px no-repeat,url('/images/ornate/corner-br.svg') right bottom/85px no-repeat}
+html[lang=en] .site-shell .scene-heading-copy{position:relative;z-index:1}
+html[lang=en] .site-shell .scene-heading h1{display:inline-block;background:linear-gradient(115deg,#fff6e6f0,#fae9cdd9);padding:8px 26px;border-inline:1px solid #b6833b;border-radius:4px;text-shadow:0 1px #fff7}
+html[lang=en] .site-shell :is(.catalogue-section,.content-document,.biography-section,.reader-dashboard,.contact-layout){position:relative}
+html[lang=en] .site-shell .contact-copy{padding:28px;background:linear-gradient(#fff7e8f5,#fff3e1f5),url('/images/sunlit/parchment.svg');border:1px solid #cfad75;border-radius:7px;box-shadow:0 5px 20px #5c361a0d}
+html[lang=en] .site-shell .catalogue-section{padding:38px;margin-block:32px;background:linear-gradient(#fff6e7ec,#fff4e0ed),url('/images/ornate/damask.svg');border:1px solid #d1ad76;border-radius:8px}
+html[lang=en] .site-shell .content-document{background:linear-gradient(#fff8edf0,#fff2dfef),url('/images/ornate/damask.svg');margin-block:36px;padding:36px;border:1px solid #c99f65;border-radius:8px}
+html[lang=en] .site-shell :is(.reading-body,.biography-section){background:url('/images/sunlit/parchment.svg'),#fff9ed;border:1px solid #d0b17c;border-radius:5px;padding:34px;box-shadow:0 8px 24px #5939140c}
+html[lang=en] .site-shell :is(.form-card,.auth-card,.reader-book-card,.reader-welcome,.library-item,.reader-order,.empty){background:url('/images/sunlit/parchment.svg'),linear-gradient(135deg,#fffaf0,#fff2df);border:1px solid #cfad75;border-radius:7px;box-shadow:0 5px 20px #5c361a0d}
+html[lang=en] .site-shell :is(.form-card,.auth-card){outline:1px solid #c2985b35;outline-offset:-7px}
+html[lang=en] .site-shell .auth-section{background:linear-gradient(#fff6e5c9,#fff6e5e6),url('/images/ornate/parchment-garden.webp') center/cover;border:1px solid #d0ad74;border-radius:8px;margin-block:36px;padding:36px}
+html[lang=en] .site-shell .reader-heading{background:linear-gradient(100deg,#fff4dcf0,#f1dfc2e8),url('/images/literary/article-manuscript.webp') center/cover;padding:28px;border:1px solid #c49a58;border-radius:8px}
+html[lang=en] .site-shell .reader-nav{background:url('/images/ornate/damask.svg'),#f6e5c7;border:1px solid #c49a58;border-radius:6px;padding:10px}
+html[lang=en] .site-shell .reader-section{padding:26px;background:linear-gradient(#fff7e8d9,#fff7e8e8),url('/images/ornate/damask.svg');border:1px solid #d0b17c;border-radius:7px}
+html[lang=en] .site-shell .site-footer{background:url('/images/ornate/damask.svg'),linear-gradient(#fff5e5,#f0dab3);border-top:2px solid #bd8e46;box-shadow:inset 0 5px 0 #fff8}
+html[lang=en] .site-shell .site-footer:before{content:'';position:absolute;inset:8px 10px 240px;pointer-events:none;border:1px solid #c3934b77;background:url('/images/ornate/corner.svg') left top/75px no-repeat,url('/images/ornate/corner-tr.svg') right top/75px no-repeat;z-index:-1}
+html[lang=en] .site-shell .footer-inner{padding-inline:24px}
+html[lang=en] .site-shell .site-footer:after{background:linear-gradient(#f4e2c3,transparent 65%),url('/images/sunlit/antique-bookshelf.webp') center 75%/cover no-repeat}
+html[lang=en] .site-shell.admin-portal .portal-masthead{background:linear-gradient(110deg,#241209f2,#3b2011eb),url('/images/ornate/damask.svg');border-bottom:2px solid #bd8e46}
+html[lang=en] .site-shell.admin-portal:has(.admin-auth){background:linear-gradient(110deg,#1a0d07e8,#34200fe6),url('/images/sunlit/library-hero.webp') center/cover fixed}
+html[lang=en] .site-shell.admin-portal .admin-auth{background:transparent;border:0;padding:28px 20px 56px;margin:auto}
+html[lang=en] .site-shell.admin-portal .admin-sidebar{background:url('/images/ornate/damask.svg'),#f0dfbf}
+html[lang=en] .site-shell.admin-portal :is(.editor,.entry-list,.records,.portal-toolbar){background-image:url('/images/sunlit/parchment.svg')}
+html[lang=en] .site-shell.admin-portal .portal-settings{background:url('/images/sunlit/parchment.svg'),#fff6e5;border:1px solid #d0b17c;border-radius:7px;padding:26px}
+@media(max-width:1199px){
+ html[lang=en] .site-shell .main-nav{gap:6px}
+ html[lang=en] .site-shell .main-nav a{padding-inline:9px}
+ html[lang=en] .site-shell .hero-content h1{font-size:3.6rem}
+}
+@media(max-width:850px){
+ html[lang=en] .site-shell .main-nav.open{background:linear-gradient(#28150af9,#28150af9),url('/images/ornate/damask.svg');padding:20px}
+ html[lang=en] .site-shell .main-nav.open a{padding:9px 12px}
+ html[lang=en] .site-shell .hero-copy{width:68%}
+ html[lang=en] .site-shell .hero-content h1{font-size:3.2rem}
+ html[lang=en] .site-shell :is(.literary-section,.media-interlude,.catalogue-section,.content-document){padding:28px}
+ html[lang=en] .site-shell .reader-section{padding:20px}
+}
+@media(max-width:600px){
+ html[lang=en] .site-shell{background-size:auto 1050px,160px}
+ html[lang=en] .site-shell .site-header:before{background-size:36px}
+ html[lang=en] .site-shell .library-hero{min-height:650px;background-image:linear-gradient(90deg,#241005ad,#381b0c5e),url('/images/sunlit/library-hero.webp');background-position:60% center}
+ html[lang=en] .site-shell .hero-copy{width:100%;max-width:none}
+ html[lang=en] .site-shell .hero-content{padding-block:44px 100px}
+ html[lang=en] .site-shell .hero-content h1{font-size:clamp(2.3rem,9.5vw,3.2rem);line-height:1.2}
+ html[lang=en] .site-shell .hero-content .eyebrow{letter-spacing:.08em}
+ html[lang=en] .site-shell .library-statistics{padding:24px 14px;border-radius:12px}
+ html[lang=en] .site-shell :is(.literary-section,.media-interlude,.catalogue-section,.content-document){padding:24px 18px;margin-block:24px}
+ html[lang=en] .site-shell .literary-section .section-heading{align-items:flex-start;gap:16px;flex-direction:column}
+ html[lang=en] .site-shell .literary-section .section-heading h2{font-size:1.8rem;padding:10px 22px}
+ html[lang=en] .site-shell .scene-heading h1{padding-inline:18px;font-size:2.6rem}
+ html[lang=en] .site-shell .scene-heading:after{inset:8px;background-size:55px}
+ html[lang=en] .site-shell :is(.reading-body,.biography-section){padding:24px 18px}
+ html[lang=en] .site-shell .auth-section{padding:24px 18px;margin-block:24px}
+ html[lang=en] .site-shell .reader-heading{padding:22px 18px}
+ html[lang=en] .site-shell .reader-section{padding:20px 14px}
+ html[lang=en] .site-shell .contact-copy{padding:24px 18px}
+ html[lang=en] .site-shell .site-footer:before{inset:8px 8px 180px;background-size:48px}
+ html[lang=en] .site-shell .footer-inner{padding-inline:12px}
+}
+
+/* Keep scene artwork vivid; put the readable copy on a local paper panel. */
+html[lang=en] .site-shell .scene-heading{min-height:410px;padding-block:28px;text-align:start;justify-content:flex-start}
+html[lang=en] .site-shell .scene-books{background-image:linear-gradient(90deg,#25130625,transparent 70%),url('/images/sunlit/library-hero.webp');background-position:center 45%}
+html[lang=en] .site-shell .scene-articles{background-image:linear-gradient(90deg,#25130630,transparent 70%),url('/images/literary/article-manuscript.webp');background-position:center 60%}
+html[lang=en] .site-shell :is(.scene-blogs,.scene-videos){background-image:linear-gradient(90deg,#25130630,transparent 70%),url('/images/literary/blog-typewriter.webp');background-position:center 58%}
+html[lang=en] .site-shell .scene-contact{background-image:linear-gradient(90deg,#25130630,transparent 70%),url('/images/literary/contact-letter.webp');background-position:center 55%}
+html[lang=en] .site-shell .scene-heading .scene-heading-copy{width:min(590px,calc(100% - 80px));max-width:none;margin-inline:max(40px,calc((100vw - 1400px)/2)) auto;padding:30px 34px;background:linear-gradient(135deg,#fff9eef7,#fff2dff5);border:1px solid #c6a16a;border-radius:8px;box-shadow:0 10px 28px #21100526;text-align:start}
+html[lang=en] .site-shell .scene-heading h1{display:block;padding:0;background:none;border:0;border-radius:0;text-shadow:none;color:#321c15;font-size:clamp(3rem,4.2vw,4.4rem);line-height:1.15;margin:0}
+html[lang=en] .site-shell .scene-heading .eyebrow{font-size:14px;line-height:1.7;letter-spacing:.07em;color:#60432e;margin-bottom:15px}
+html[lang=en] .site-shell .scene-heading .literary-ornament{justify-content:flex-start;margin:19px 0}
+html[lang=en] .site-shell .scene-heading .scene-heading-copy>p:not(.eyebrow){max-width:100%;margin:0;font-size:17px;line-height:1.8;color:#493222}
+html[lang=en] .site-shell .scene-heading .scene-search{width:100%;max-width:450px;margin:24px 0 0;background:#fffdf8;border:1px solid #a7793b;box-shadow:0 3px 12px #50331810}
+html[lang=en] .site-shell .scene-heading .scene-search input{font-size:16px;min-height:48px;color:#321c15}
+html[lang=en] .site-shell .scene-heading .scene-search button{min-width:52px;color:#651f17}
+html[lang=en] .site-shell .about-scene{background:linear-gradient(90deg,#28150b30,#28150b15),url('/images/literary/article-manuscript.webp') center/cover}
+html[lang=en] .site-shell .about-scene-inner>div:last-child{padding:30px;background:linear-gradient(135deg,#fff9eef7,#fff2dff5);border:1px solid #c6a16a;border-radius:8px;box-shadow:0 10px 28px #21100526}
+@media(min-width:601px) and (max-width:1000px){
+ html[lang=en] .site-shell .scene-heading .scene-heading-copy{width:58%;margin-inline:32px auto;padding:28px}
+ html[lang=en] .site-shell .scene-heading h1{font-size:3rem}
+}
+@media(max-width:600px){
+ html[lang=en] .site-shell .scene-heading{min-height:540px;padding-block:145px 22px;align-items:flex-end;background-position:70% top}
+ html[lang=en] .site-shell .scene-heading .scene-heading-copy{width:calc(100% - 36px);margin:0 auto;padding:24px 22px}
+ html[lang=en] .site-shell .scene-heading h1{font-size:2.7rem;line-height:1.2}
+ html[lang=en] .site-shell .scene-heading .eyebrow{font-size:14px;letter-spacing:.03em}
+ html[lang=en] .site-shell .scene-heading .scene-heading-copy>p:not(.eyebrow){font-size:16px}
+ html[lang=en] .site-shell .about-scene-inner>div:last-child{padding:24px 20px}
+}

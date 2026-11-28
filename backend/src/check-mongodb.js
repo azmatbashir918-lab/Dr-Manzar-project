@@ -20,8 +20,11 @@ try {
   console.log('The API is configured for MongoDB.');
 } catch (error) {
   // Driver messages may contain addresses or URI fragments. Never print the raw error.
+  const serverErrors=[...(error.reason?.servers?.values?.() || [])].map(server=>server.error);
+  const tlsRejected=[error,...serverErrors].some(item=>item?.code==='ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR'||item?.cause?.code==='ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR');
   const text = error.safeMessage || (error.code === 18 || error.code === 8000 ? 'MongoDB authentication failed. Check the database username/password and URI encoding.'
     : error.name === 'MongoParseError' ? 'MongoDB URI could not be parsed. Check separators and percent-encode special characters in credentials.'
+    : tlsRejected ? 'MongoDB TLS handshake was rejected. Check Atlas cluster status, the current IP in Network Access and network/firewall settings. Authentication was not verified.'
     : 'MongoDB connection failed. Check cluster availability, DNS/network access and the Atlas IP access list.');
   console.error(text);
   process.exitCode = 1;

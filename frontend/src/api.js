@@ -3,7 +3,7 @@ export const setCsrf = value => { csrfToken = value || ''; };
 export async function api(path, { method = 'GET', body, signal } = {}) {
   let response;
   try {
-    response = await fetch('/api/v1' + path, { method, credentials: 'include', signal,
+    response = await fetch('/api/v1' + path, { method, credentials: 'include', cache:'no-store', signal,
       headers: { ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         ...(!['GET', 'HEAD'].includes(method) && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) },
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
@@ -12,14 +12,19 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    if(response.status===401&&!/^\/auth\/(login|logout|admin\/login|mfa\/verify|mfa\/setup)(\?|$)/.test(path))window.dispatchEvent(new Event('manzar-session-expired'));
     const detail = data?.error?.issues?.map(i => `${i.path?.join('.') || 'Content'}: ${i.message}`).join(' · ');
     const error = new Error(detail || data?.error?.message || 'The server is temporarily unavailable.');
-    error.status = response.status; throw error;
+    error.status = response.status;
+    error.code = data?.error?.code;
+    error.lockedUntil = data?.error?.lockedUntil;
+    throw error;
   }
   return data;
 }
 export function safeMedia(value) {
   if (!value) return '';
+  if (/^\/api\/v1\/articles\/[a-f0-9-]{36}\/narration\/(en|ur)(\?preview=1)?$/.test(value)) return value;
   if (/^\/api\/v1\/media\/(covers|narration)\/[a-f0-9-]{36}\.(webp|mp3)$/.test(value)) return value;
   try { return new URL(value).protocol === 'https:' ? value : ''; } catch { return ''; }
 }

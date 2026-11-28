@@ -1,0 +1,7 @@
+.brand-mark{display:inline-block;object-fit:contain;flex-shrink:0;vertical-align:middle}
+.portal-brand .brand-mark{width:42px;height:48px}
+.footer-inner .brand-mark{display:block;margin-bottom:14px;width:48px;height:48px;background:#25180f;border:1px solid #bd8a42;border-radius:10px;padding:6px}
+.hero-signature .brand-mark{width:22px;height:24px}
+html[lang] .site-shell .author-symbol .brand-mark{width:110px;max-width:45%;height:auto;object-fit:contain;background:transparent}
+.sealed-letter .brand-mark{width:40px;height:48px}
+.thumbnail-art .brand-mark{width:48px;height:56px}

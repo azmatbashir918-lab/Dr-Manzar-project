@@ -1,0 +1,270 @@
+/* Public English only. Urdu and /admin never receive .english-library. */
+html[lang=en] .site-shell.english-library{
+ --scene-home:url('/images/sunlit/library-hero.webp');
+ --scene-books:url('/images/public-scenes/books.webp');
+ --scene-articles:url('/images/literary/article-manuscript.webp');
+ --scene-blogs:url('/images/literary/blog-typewriter.webp');
+ --scene-about:url('/images/public-scenes/about.webp');
+ --scene-contact:url('/images/literary/contact-letter.webp');
+ --scene-videos:url('/images/public-scenes/videos.webp');
+ --scene-reader:url('/images/public-scenes/reader.webp');
+ --public-scene:var(--scene-home);--public-position:center;
+ --paper-surface:#f7e8c9;--public-ink:#301b12;--public-teal:#102c30;
+ position:relative;isolation:isolate;color:var(--public-ink);
+ background-image:var(--public-scene);background-size:cover;background-position:var(--public-position);background-repeat:no-repeat;background-attachment:fixed;
+ opacity:1;filter:none;backdrop-filter:none;
+}
+html[lang=en] .english-library.area-books{--public-scene:var(--scene-books);--public-position:65% center}
+html[lang=en] .english-library.area-articles{--public-scene:var(--scene-articles)}
+html[lang=en] .english-library.area-blogs{--public-scene:var(--scene-blogs)}
+html[lang=en] .english-library.area-about{--public-scene:var(--scene-about)}
+html[lang=en] .english-library.area-contact{--public-scene:var(--scene-contact)}
+html[lang=en] .english-library.area-videos{--public-scene:var(--scene-videos)}
+html[lang=en] .english-library:is(.area-account,.area-library,.area-orders,.area-sign-in,.area-login,.area-sign-up,.area-forgot-password,.area-verify-email,.area-reset-password){--public-scene:var(--scene-reader)}
+html[lang=en] .site-shell.english-library .page-transition{position:relative;z-index:1;animation:none;opacity:1}
+html[lang=en] .site-shell.english-library .scroll-reveal{opacity:1;transform:none;transition:none}
+html[lang=en] .site-shell.english-library .hero-light,
+html[lang=en] .site-shell.english-library .calligraphy-atmosphere{display:none}
+html[lang=en] .site-shell.english-library :is(.library-hero,.scene-heading,.about-scene,.author-introduction,.newsletter,.media-art,.sealed-letter,.newsletter-illustration,.auth-section,.reader-heading,.site-footer){opacity:1;filter:none;backdrop-filter:none;background-size:cover;background-repeat:no-repeat}
+html[lang=en] .site-shell.english-library :is(.library-hero,.scene-heading,.site-footer):before,
+html[lang=en] .site-shell.english-library :is(.library-hero,.scene-heading,.site-footer):after{background:none;background-color:transparent;filter:none;backdrop-filter:none;pointer-events:none}
+
+/* A fully opaque patterned masthead, with the original feather and real HTML text. */
+html[lang=en] .site-shell.english-library .site-header{background-image:url('/images/public-scenes/chocolate-pattern.svg');background-color:#432414;background-size:cover;backdrop-filter:none;filter:none;min-height:96px;height:auto;padding-block:14px;gap:20px;border-bottom:2px solid #c69755}
+html[lang=en] .site-shell.english-library .wordmark strong{font-size:1.55rem;color:#fff4dc}
+html[lang=en] .site-shell.english-library .wordmark small{color:#f0cc8a}
+html[lang=en] .site-shell.english-library .main-nav{gap:8px}
+html[lang=en] .site-shell.english-library .main-nav a{font-size:16px;padding:10px 11px;color:#fff4dc}
+html[lang=en] .site-shell.english-library .main-nav a.active{background-image:url('/images/ornate/damask.svg');background-color:#102c30;border-color:#d6ac65;box-shadow:inset 0 0 0 3px #c6975533;color:#fff4dc}
+html[lang=en] .site-shell.english-library .button{background-image:url('/images/ornate/damask.svg');background-color:#102c30;border:1px solid #ad7936;color:#fff4dc;min-height:48px;box-shadow:inset 0 0 0 3px #c6975526,0 4px 10px #43241420;transition:transform .2s,border-color .2s,box-shadow .2s}
+html[lang=en] .site-shell.english-library .button:hover:not(:disabled){background-color:#194348;background-image:url('/images/ornate/damask.svg');border-color:#d1a35f;transform:translateY(-2px)}
+html[lang=en] .site-shell.english-library .button.secondary{background-image:url('/images/sunlit/parchment.svg');background-color:#fff4dc;color:#432414;border-color:#956b34}
+html[lang=en] .site-shell.english-library :is(.button,a,button,input,textarea,select):focus-visible{outline:3px solid #b98436;outline-offset:4px}
+
+/* Artwork has one image layer at full opacity. The copy is a separate foreground sheet. */
+html[lang=en] .site-shell.english-library .library-hero{background-image:var(--scene-home);background-position:62% center;min-height:620px;opacity:1;align-items:center}
+html[lang=en] .site-shell.english-library .hero-content{padding-block:44px 86px}
+html[lang=en] .site-shell.english-library .hero-copy{width:48%;max-width:650px;padding:32px;background-color:#f7e8c9;background-image:url('/images/sunlit/parchment.svg');background-size:cover;border:1px solid #a87a3b;outline:1px solid #c6975555;outline-offset:-7px;border-radius:8px;box-shadow:0 8px 20px #43241426}
+html[lang=en] .site-shell.english-library .hero-content :is(h1,.hero-intro,.hero-signature,.hero-secondary,.eyebrow){color:#301b12;text-shadow:none}
+html[lang=en] .site-shell.english-library .hero-content h1{font-family:var(--serif);font-style:italic;font-size:clamp(2.5rem,4vw,4.3rem);line-height:1.18;margin-bottom:20px}
+html[lang=en] .site-shell.english-library .hero-content .hero-intro{font-size:18px;line-height:1.8;margin-block:20px 24px}
+html[lang=en] .site-shell.english-library .hero-content .button{background-image:url('/images/ornate/damask.svg');background-color:#102c30;color:#fff4dc}
+html[lang=en] .site-shell.english-library .hero-secondary{border-color:#956b34}
+html[lang=en] .site-shell.english-library .hero-signature{margin-top:22px}
+html[lang=en] .site-shell.english-library .hero-content h1{width:100%}
+html[lang=en] .site-shell.english-library .scroll-invitation{bottom:18px;z-index:3}
+html[lang=en] .site-shell.english-library .scroll-invitation{background:#f7e8c9;color:#432414;padding:8px 16px;border:1px solid #b48647;border-radius:20px}
+html[lang=en] .site-shell.english-library .scene-heading{background-image:var(--public-scene);background-position:var(--public-position);min-height:440px;padding-block:32px}
+html[lang=en] .site-shell.english-library .scene-books{background-image:var(--scene-books);background-position:65% center}
+html[lang=en] .site-shell.english-library .scene-articles{background-image:var(--scene-articles)}
+html[lang=en] .site-shell.english-library .scene-blogs{background-image:var(--scene-blogs)}
+html[lang=en] .site-shell.english-library .scene-videos{background-image:var(--scene-videos)}
+html[lang=en] .site-shell.english-library .scene-contact{background-image:var(--scene-contact)}
+html[lang=en] .site-shell.english-library .scene-heading .scene-heading-copy{width:min(600px,46%);margin-inline:max(36px,calc((100vw - 1400px)/2)) auto;padding:30px;background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;background-size:cover;opacity:1;border:1px solid #b58545;outline:1px solid #c6975555;outline-offset:-7px;box-shadow:0 8px 20px #43241426}
+html[lang=en] .site-shell.english-library .scene-heading :is(h1,p,.eyebrow){color:#301b12;text-shadow:none}
+html[lang=en] .site-shell.english-library .scene-heading h1{font-style:italic;font-size:clamp(2.7rem,4vw,4.2rem);line-height:1.2}
+html[lang=en] .site-shell.english-library .scene-heading .scene-search{background:#fffaf0;box-shadow:none}
+html[lang=en] .site-shell.english-library .about-scene{background-image:var(--scene-about);background-position:center;opacity:1}
+html[lang=en] .site-shell.english-library .about-scene-inner{padding-block:48px;min-height:590px;grid-template-columns:minmax(180px,.8fr) minmax(0,1.2fr);gap:6%}
+html[lang=en] .site-shell.english-library .about-scene-inner>div:last-child{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;opacity:1;padding:30px;border:1px solid #b58545}
+html[lang=en] .site-shell.english-library .about-scene :is(h1,h2,p,.eyebrow){color:#301b12}
+
+/* Rich parchment is an opaque content surface, never a washed-out scenery layer. */
+html[lang=en] .site-shell.english-library :is(.library-statistics,.literary-section,.catalogue-section,.reading-body,.biography-section,.reader-section,.reader-welcome,.reader-book-card,.library-item,.reader-order,.contact-copy,.form-card,.auth-card,.empty,.editorial-card,.reader-nav,.search-dialog,.reader-heading){
+ background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;background-size:cover;opacity:1;filter:none;backdrop-filter:none;color:#301b12;border-color:#ba8c4c;
+}
+html[lang=en] .site-shell.english-library .library-statistics{margin-top:-32px;box-shadow:0 8px 20px #43241426}
+html[lang=en] .site-shell.english-library #featured-books{margin-top:20px;scroll-margin-top:110px}
+html[lang=en] .site-shell.english-library #featured-books+.library-statistics{margin-top:0;margin-bottom:32px}
+html[lang=en] .site-shell.english-library .library-hero .scroll-invitation{display:none}
+html[lang=en] .site-shell.english-library .literary-section{margin-block:32px;padding:32px;background-image:url('/images/ornate/parchment-garden.webp');background-position:center;background-size:cover}
+html[lang=en] .site-shell.english-library .literary-section .section-heading h2{background-image:url('/images/ornate/damask.svg');background-color:#432414;color:#fff4dc;font-style:italic}
+html[lang=en] .site-shell.english-library .book-caption{padding:16px;background-color:#f7e8c9;background-image:url('/images/sunlit/parchment.svg');border:1px solid #c8a56d;border-radius:0 0 6px 6px}
+html[lang=en] .site-shell.english-library .book-cover{transition:transform .3s ease,box-shadow .3s ease;transform-origin:center bottom}
+html[lang=en] .site-shell.english-library .book-cover-link:hover .book-cover{transform:translateY(-5px) rotate(-.7deg);box-shadow:0 16px 24px #43241440}
+html[lang=en] .site-shell.english-library .editorial-thumbnail{background-image:var(--scene-articles);background-size:cover;background-position:center}
+html[lang=en] .site-shell.english-library .thumbnail-articles{background-image:var(--scene-articles)}
+html[lang=en] .site-shell.english-library .thumbnail-blogs{background-image:var(--scene-blogs)}
+html[lang=en] .site-shell.english-library .thumbnail-videos{background-image:var(--scene-videos)}
+html[lang=en] .site-shell.english-library .thumbnail-art{opacity:1;filter:none;background-size:cover}
+html[lang=en] .site-shell.english-library .author-introduction{background-image:var(--scene-about);background-position:center;opacity:1}
+html[lang=en] .site-shell.english-library .author-introduction-inner>div:last-child{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;padding:28px;border:1px solid #b58545;border-radius:7px}
+html[lang=en] .site-shell.english-library .author-symbol{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545}
+html[lang=en] .site-shell.english-library .media-interlude{background-image:var(--scene-videos);background-position:center;background-size:cover;padding:32px;opacity:1}
+html[lang=en] .site-shell.english-library .media-interlude>div:first-child{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;padding:26px;border:1px solid #b58545;border-radius:7px}
+html[lang=en] .site-shell.english-library .media-art{background-image:var(--scene-videos);opacity:1;box-shadow:none}
+html[lang=en] .site-shell.english-library .media-art span{background:#f7e8c9;color:#301b12;padding:8px 12px;text-shadow:none;border-radius:4px}
+html[lang=en] .site-shell.english-library .newsletter{background-image:var(--scene-contact);background-position:center;opacity:1;padding-block:32px}
+html[lang=en] .site-shell.english-library .newsletter-inner{padding:28px;background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545;border-radius:7px}
+html[lang=en] .site-shell.english-library .newsletter :is(h2,p,small,.eyebrow){color:#301b12}
+html[lang=en] .site-shell.english-library .newsletter-illustration,
+html[lang=en] .site-shell.english-library .sealed-letter{background-image:var(--scene-contact);opacity:1}
+html[lang=en] .site-shell.english-library .newsletter-illustration svg{background:#f7e8c9;color:#432414;filter:none;padding:5px;border-radius:5px}
+
+/* Detail routes retain scenery around opaque reading and purchase panels. */
+html[lang=en] .site-shell.english-library .content-document{background:none;background-color:transparent;border:0;box-shadow:none;outline:0;padding:24px 0;margin-block:24px}
+html[lang=en] .site-shell.english-library :is(.book-detail,.reading-header){padding:30px;background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545;border-radius:8px;opacity:1}
+html[lang=en] .site-shell.english-library .content-document>.back-link{display:inline-flex;background:#f7e8c9;border:1px solid #b58545;border-radius:4px;padding:8px 14px;margin-bottom:20px;color:#432414}
+html[lang=en] .site-shell.english-library :is(.content-document,.biography-section) .notice{background-color:#fff4dc;opacity:1}
+html[lang=en] .site-shell.english-library .reading-body{max-width:800px;line-height:1.95;padding:34px}
+html[lang=en] .site-shell.english-library .reading-body p{font-size:18px;color:#301b12}
+html[lang=en] .site-shell.english-library .auth-section{background-image:none;background-color:transparent;border:0;outline:0;box-shadow:none;gap:32px;padding:28px 0}
+html[lang=en] .site-shell.english-library .auth-aside{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545;border-radius:8px;padding:30px;position:static}
+html[lang=en] .site-shell.english-library .reader-dashboard{background:none}
+html[lang=en] .site-shell.english-library .reader-heading{padding:26px}
+html[lang=en] .site-shell.english-library .reader-section{padding:24px}
+html[lang=en] .site-shell.english-library main>.page-section.narrow{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545;border-radius:8px;padding:30px;margin-block:36px}
+html[lang=en] .site-shell.english-library .site-footer{background-image:var(--scene-books);background-position:center;background-size:cover;opacity:1;padding:36px 0}
+html[lang=en] .site-shell.english-library .footer-inner{background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9;border:1px solid #b58545;border-radius:8px;padding:30px}
+html[lang=en] .site-shell.english-library .footer-bottom{background:#f7e8c9;border:1px solid #b58545;border-radius:5px;padding:12px 18px;margin-top:18px}
+html[lang=en] .site-shell.english-library .search-dialog::backdrop{background:transparent;backdrop-filter:none}
+
+/* Sunlight and dust are small independent decorative elements, never an image wash. */
+html[lang=en] .site-shell.english-library .public-library-light{position:fixed;inset:96px 0 0;z-index:0;pointer-events:none;overflow:hidden}
+html[lang=en] .site-shell.english-library .public-sunbeams{width:100%;height:70%;opacity:.12;animation:public-rays 18s ease-in-out infinite alternate;transform-origin:top right}
+html[lang=en] .site-shell.english-library .public-dust{position:absolute;width:3px;height:3px;background:#f6d68f;border-radius:50%;opacity:.5;animation:public-dust-rise 16s ease-in-out infinite alternate}
+html[lang=en] .site-shell.english-library .dust-0{left:12%;top:18%}.english-library .dust-1{left:34%;top:37%;animation-delay:-4s}.english-library .dust-2{left:58%;top:22%;animation-delay:-8s}.english-library .dust-3{left:74%;top:64%;animation-delay:-2s}.english-library .dust-4{left:88%;top:31%;animation-delay:-11s}.english-library .dust-5{left:43%;top:76%;animation-delay:-6s}.english-library .dust-6{left:21%;top:57%;animation-delay:-10s}
+@keyframes public-rays{from{transform:rotate(-1deg) translateX(0)}to{transform:rotate(1deg) translateX(10px)}}
+@keyframes public-dust-rise{from{transform:translate(0,0)}to{transform:translate(14px,-40px)}}
+@media(max-width:1199px){
+ html[lang=en] .site-shell.english-library .main-nav{display:none}
+ html[lang=en] .site-shell.english-library .mobile-menu{display:inline-flex;margin-inline-start:auto}
+ html[lang=en] .site-shell.english-library .main-nav.open{display:flex;position:absolute;top:100%;inset-inline:0;flex-wrap:wrap;background-image:url('/images/public-scenes/chocolate-pattern.svg');background-color:#432414;padding:18px 24px;gap:12px}
+ html[lang=en] .site-shell.english-library .hero-copy{width:58%;padding:28px}
+ html[lang=en] .site-shell.english-library .hero-content h1{font-size:3rem}
+ html[lang=en] .site-shell.english-library .scene-heading .scene-heading-copy{width:55%}
+}
+@media(max-width:760px){
+ html[lang=en] .site-shell.english-library .library-hero{min-height:730px;align-items:flex-end;background-position:68% top}
+ html[lang=en] .site-shell.english-library .hero-content{padding-block:160px 86px}
+ html[lang=en] .site-shell.english-library .hero-copy{width:100%;max-width:none;padding:26px}
+ html[lang=en] .site-shell.english-library .hero-content h1{font-size:clamp(2.4rem,7vw,3.2rem)}
+ html[lang=en] .site-shell.english-library .scene-heading{min-height:580px;padding-block:180px 24px;align-items:flex-end;background-position:66% top}
+ html[lang=en] .site-shell.english-library .scene-heading .scene-heading-copy{width:calc(100% - 36px);margin:0 auto;padding:26px}
+ html[lang=en] .site-shell.english-library .scene-heading h1{font-size:2.8rem}
+ html[lang=en] .site-shell.english-library .about-scene-inner{grid-template-columns:1fr;gap:28px;padding-block:40px}
+ html[lang=en] .site-shell.english-library .about-portrait{max-width:320px;width:100%;margin:auto}
+ html[lang=en] .site-shell.english-library .public-library-light{display:none}
+}
+@media(max-width:600px){
+ html[lang=en] .site-shell.english-library .site-header{min-height:140px;padding:12px 16px}
+ html[lang=en] .site-shell.english-library .wordmark strong{font-size:1.25rem}
+ html[lang=en] .site-shell.english-library .wordmark small{font-size:14px}
+ html[lang=en] .site-shell.english-library .hero-copy{padding:24px 20px}
+ html[lang=en] .site-shell.english-library .hero-content .hero-intro{font-size:17px}
+ html[lang=en] .site-shell.english-library .literary-section{padding:24px 18px;margin-block:24px}
+ html[lang=en] .site-shell.english-library :is(.media-interlude,.newsletter-inner,.footer-inner,.reading-body,.book-detail,.reading-header){padding:24px 20px}
+ html[lang=en] .site-shell.english-library :is(.auth-card,.auth-aside){padding:24px}
+ html[lang=en] .site-shell.english-library .reader-section{padding:20px 14px}
+ html[lang=en] .site-shell.english-library .scene-heading .scene-heading-copy{padding:24px 20px}
+ html[lang=en] .site-shell.english-library .scene-heading h1{font-size:2.6rem}
+}
+@media(prefers-reduced-motion:reduce){
+ html[lang=en] .site-shell.english-library .public-library-light{display:none}
+ html[lang=en] .site-shell.english-library :is(.book-cover,.button,.scroll-reveal){animation:none;transition:none;transform:none}
+}
+/* Reference opening: English homepage only; explicit viewport height budget. */
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .site-shell.english-library.area-home{--opening-header:8svh}
+ html[lang=en] .english-library.area-home .site-header{height:var(--opening-header);min-height:64px;padding:6px 3%;gap:18px;background:#102c30 url('/images/ornate/damask.svg');border:2px solid #c69755}
+ html[lang=en] .english-library.area-home .wordmark strong{font-family:var(--serif);font-variant:small-caps;font-size:clamp(22px,1.9vw,32px);color:#ffe5a0;white-space:nowrap}
+ html[lang=en] .english-library.area-home .wordmark small{font-size:14px;letter-spacing:.14em}
+ html[lang=en] .english-library.area-home .main-nav{display:flex;gap:4px}
+ html[lang=en] .english-library.area-home .main-nav a{font-size:18px;padding:6px 10px}
+ html[lang=en] .english-library.area-home .mobile-menu{display:none}
+ html[lang=en] .english-library.area-home .library-hero{height:40svh;min-height:0;max-height:none;background-position:center 54%;border:0}
+ html[lang=en] .english-library.area-home .hero-content{padding:12px 0;width:100%}
+ html[lang=en] .english-library.area-home .hero-copy{width:53%;margin:0 0 0 18%;padding:18px 24px;text-align:center;background:#102c30 url('/images/ornate/damask.svg');border:1px solid #c69755;box-shadow:none;outline:none}
+ html[lang=en] .english-library.area-home .hero-content :is(h1,.hero-intro,.eyebrow){color:#fff4dc;text-shadow:none}
+ html[lang=en] .english-library.area-home .hero-content h1{width:100%;font-style:normal;font-variant:small-caps;font-size:clamp(36px,3.6vw,65px);line-height:1.1;letter-spacing:-.03em;margin:8px 0}
+ html[lang=en] .english-library.area-home .hero-content .eyebrow{font:16px/1.3 Georgia,serif;letter-spacing:.14em;margin:0}
+ html[lang=en] .english-library.area-home .hero-content .hero-intro{font-size:19px;line-height:1.4;margin:10px auto 16px;max-width:520px}
+ html[lang=en] .english-library.area-home .hero-copy .button-row{justify-content:center}
+ html[lang=en] .english-library.area-home .hero-copy .button{min-height:42px;padding:8px 24px;border:2px solid #d9af56;color:#ffe5a0;font-variant:small-caps;font-size:20px}
+ html[lang=en] .english-library.area-home .hero-copy :is(.hero-signature,.hero-secondary,.literary-ornament){display:none}
+ html[lang=en] .english-library.area-home .library-statistics{height:11svh;min-height:0;margin:0 auto;padding:6px 20px;width:80%;border:2px solid #c69755;border-radius:28px;box-shadow:0 5px 8px #43241440;z-index:3}
+ html[lang=en] .english-library.area-home .library-statistics>div{padding:0 12px;gap:1px}
+ html[lang=en] .english-library.area-home .library-statistics svg{height:28px;width:28px;margin:0}
+ html[lang=en] .english-library.area-home .library-statistics :is(span,a,strong){font-family:Georgia,serif;color:#301b12;line-height:1.15}
+ html[lang=en] .english-library.area-home .library-statistics :is(span,a){font-size:14px}
+ html[lang=en] .english-library.area-home .stat-value{font-size:26px}
+ html[lang=en] .english-library.area-home .community-stat strong{font-size:16px}
+ html[lang=en] .english-library.area-home #featured-books{height:41svh;margin:0;width:100%;max-width:none;padding:10px 8% 12px;display:flex;flex-direction:column;justify-content:space-between;border-radius:0;border:2px solid #c69755;background-image:url('/images/ornate/parchment-garden.webp')}
+ html[lang=en] .english-library.area-home #featured-books .section-heading{margin:0;justify-content:center}
+ html[lang=en] .english-library.area-home #featured-books .section-heading h2{background:none;color:#301b12;border:0;box-shadow:none;font-style:normal;font-variant:small-caps;font-size:clamp(30px,3vw,46px);padding:0;margin:0}
+ html[lang=en] .english-library.area-home #featured-books :is(.eyebrow,.literary-ornament,.book-caption){display:none}
+ html[lang=en] .english-library.area-home #featured-books .section-heading>.text-link{position:absolute;right:3%;font-size:14px}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel-frame{position:relative;min-height:0;flex:1;display:flex;flex-direction:column}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel{flex:1;min-height:0;gap:24px;padding:8px 12px;align-items:center}
+ html[lang=en] .english-library.area-home #featured-books .catalogue-book{flex:0 0 calc((100% - 96px)/5);min-width:0}
+ html[lang=en] .english-library.area-home #featured-books .book-cover{height:26svh;max-height:280px;min-height:0;width:auto;aspect-ratio:3/4;margin:auto;box-shadow:0 7px 10px #43241460}
+ html[lang=en] .english-library.area-home #featured-books .carousel-navigation{height:34px;min-height:34px}
+ html[lang=en] .english-library.area-home #featured-books .carousel-navigation>.icon-button{position:absolute;top:42%;height:44px;width:44px;color:#fff4dc;background:#82421f;border:2px solid #c69755}
+ html[lang=en] .english-library.area-home #featured-books .carousel-previous{left:-58px}
+ html[lang=en] .english-library.area-home #featured-books .carousel-next{right:-58px}
+}
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .english-library.area-home #featured-books{height:calc(49svh - max(64px,8svh))}
+ html[lang=en] .english-library.area-home .wordmark{line-height:1.1;gap:12px}
+ html[lang=en] .english-library.area-home .wordmark strong{line-height:1.1}
+ html[lang=en] .english-library.area-home .wordmark small{display:block;line-height:1.1;margin-top:4px}
+ html[lang=en] .english-library.area-home .hero-content h1{text-transform:uppercase;font-size:clamp(34px,3.2vw,58px)}
+ html[lang=en] .english-library.area-home #featured-books .section-heading h2{text-transform:uppercase;outline:none;letter-spacing:.015em}
+ html[lang=en] .english-library.area-home #featured-books .section-heading>div{outline:none;border:0;background:none}
+}
+/* Keep statistics and shelf content inside their own surfaces. */
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .english-library.area-home .library-hero{height:calc(51svh - max(100px,11svh))}
+ html[lang=en] .english-library.area-home .library-statistics{height:max(100px,11svh);margin-bottom:0;isolation:isolate;padding:10px 24px}
+ html[lang=en] .english-library.area-home .library-statistics:before{z-index:-1}
+ html[lang=en] .english-library.area-home .library-stat{min-height:0;gap:2px;line-height:1.15}
+ html[lang=en] .english-library.area-home .library-stat>*{flex-shrink:0;margin:0}
+ html[lang=en] .english-library.area-home .library-stat svg{height:24px;width:24px}
+ html[lang=en] .english-library.area-home .library-stat .stat-value{font-size:24px;line-height:1.1}
+ html[lang=en] .english-library.area-home .library-stat>span{font-size:14px;line-height:1.2}
+ html[lang=en] .english-library.area-home #featured-books{position:relative;isolation:isolate;padding-top:14px}
+ html[lang=en] .english-library.area-home #featured-books:before{z-index:-1}
+ html[lang=en] .english-library.area-home #featured-books .section-heading{position:relative;min-height:50px;flex-shrink:0}
+ html[lang=en] .english-library.area-home #featured-books .section-heading>.text-link{position:absolute;right:0;top:15px;background:#f7e8c9;padding:3px 8px;line-height:1.3}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel{overflow-y:hidden;min-height:0}
+ html[lang=en] .english-library.area-home #featured-books .book-cover{height:min(25svh,250px)}
+}
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .english-library.area-home #featured-books .book-cover{height:22svh;max-height:238px}
+ html[lang=en] .english-library.area-home #featured-books .book-cover-link{display:block;margin:0;padding:0;min-height:0}
+}
+/* Reference correction: clear scenery, ornamental typography and balanced shelves. */
+html[lang=en] .english-library.area-home .hero-copy{background:none;border:0;outline:0;box-shadow:none}
+html[lang=en] .english-library.area-home .hero-content :is(h1,.hero-intro,.eyebrow){color:#fff0b6;text-shadow:0 2px 3px #102c30,0 1px 8px #102c30}
+html[lang=en] .english-library.area-home .hero-copy .literary-ornament{display:flex;color:#d8ad51;margin:0 auto 8px}
+html[lang=en] .english-library.area-home .hero-copy .button{border-radius:5px 18px;background:#102c30;border:2px solid #d8ad51;box-shadow:0 0 0 3px #102c30,0 0 0 4px #c69755;color:#ffe4a0}
+html[lang=en] .english-library.area-home .featured-carousel:has(>.catalogue-book:only-child){justify-content:center}
+html[lang=en] .english-library.area-home .featured-carousel-frame:has(.catalogue-book:only-child) .carousel-navigation{display:none}
+html[lang=en] .english-library.area-home #featured-books .book-cover img{width:100%;height:100%;object-fit:contain}
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .site-shell.english-library.area-home{background-image:url('/images/ornate/parchment-garden.webp');background-size:cover}
+ html[lang=en] .english-library.area-home .hero-copy{width:56%;margin:0 0 0 15%;padding:14px 24px;background:none;border:0;outline:0;box-shadow:none}
+ html[lang=en] .english-library.area-home .hero-content h1{font-family:var(--serif);font-weight:600;font-size:clamp(34px,3.5vw,64px);letter-spacing:-.035em;color:#ffe4a0}
+ html[lang=en] .english-library.area-home .hero-copy .literary-ornament{display:flex;height:20px}
+ html[lang=en] .english-library.area-home .library-statistics{width:80%;border-radius:36px 18px;outline:2px solid #d8ad51;outline-offset:-7px;box-shadow:0 6px 10px #633b2440}
+ html[lang=en] .english-library.area-home .library-statistics:before{background-size:60px,60px;opacity:1}
+ html[lang=en] .english-library.area-home #featured-books{border-top:0;background-image:url('/images/sunlit/parchment.svg');background-color:#f7e8c9}
+ html[lang=en] .english-library.area-home #featured-books:before{background:url('/images/ornate/corner.svg') left bottom/100px no-repeat,url('/images/ornate/corner-br.svg') right bottom/100px no-repeat;opacity:1}
+ html[lang=en] .english-library.area-home #featured-books .section-heading h2:before,
+ html[lang=en] .english-library.area-home #featured-books .section-heading h2:after{content:'❧';display:inline-block;margin-inline:24px;color:#aa7030;font-size:.75em;vertical-align:middle}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel-frame:has(.catalogue-book:only-child) .catalogue-book{flex-basis:32%}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel-frame:has(.catalogue-book:only-child) .book-cover{height:27svh;max-height:290px}
+ html[lang=en] .english-library.area-home #featured-books .featured-carousel-frame:has(.catalogue-book:only-child) .featured-carousel{padding-block:10px}
+}
+html[lang=en] .english-library.area-home .library-hero{background-image:url('/images/public-scenes/reference-library.webp');background-position:center;background-size:cover}
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .english-library.area-home .hero-copy{display:flex;flex-direction:column;align-items:center}
+ html[lang=en] .english-library.area-home .hero-copy>.literary-ornament{order:-1;margin-bottom:8px}
+ html[lang=en] .english-library.area-home .hero-content h1{font-size:clamp(32px,2.8vw,58px);max-width:none;white-space:nowrap}
+}
+/* Keep the updated English author name inside the existing desktop composition. */
+@media(min-width:1100px) and (min-height:700px){
+ html[lang=en] .english-library.area-home .wordmark strong{font-size:clamp(20px,1.55vw,29px)}
+ html[lang=en] .english-library.area-home .hero-content h1{font-size:clamp(29px,2.4vw,48px)}
+}
+html[lang=en] .site-shell.english-library .author-symbol span[lang=en]{font-family:var(--serif);font-size:clamp(24px,2.5vw,38px);line-height:1.3;letter-spacing:0;text-align:center;color:#82421f}

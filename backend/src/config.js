@@ -20,7 +20,7 @@ export function loadConfig() {
     if (process.env.MEDIA_STORAGE !== 'mongodb') throw new Error('Private testing requires durable MongoDB media storage.');
   }
   const stripeKey = process.env.STRIPE_SECRET_KEY || '';
-  if (stripeKey && !stripeKey.startsWith('sk_test_')) throw new Error('Only Stripe test keys are accepted in this development release');
+  if (stripeKey && !/^(sk|rk|rkcs)_test_/.test(stripeKey)) throw new Error('Only Stripe test keys are accepted in this development release');
   let mfaKey;
   if (process.env.MFA_ENCRYPTION_KEY) {
     if (!/^[a-fA-F0-9]{64}$/.test(process.env.MFA_ENCRYPTION_KEY)) throw new Error('MFA_ENCRYPTION_KEY must be 64 hexadecimal characters');

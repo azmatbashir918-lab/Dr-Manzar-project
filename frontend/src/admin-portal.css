@@ -1,0 +1,109 @@
+.admin-portal{min-height:100vh;background:#f7efdf}
+.admin-portal .portal-masthead{background:linear-gradient(120deg,#20140f,#3a2519);color:#f5d99e;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,64px);border-bottom:1px solid #a67d42}
+.portal-brand{display:flex;align-items:center;gap:15px;font-family:Georgia,serif;font-size:26px;text-decoration:none;color:inherit}
+.portal-brand small{display:block;font-family:inherit;font-size:14px;letter-spacing:.12em;margin-top:5px}
+html[lang] .site-shell.admin-portal:has(.admin-auth){background:radial-gradient(ellipse at 25% 20%,#513725 0,#251810 55%,#170f0b 100%);color:#f8e9ce}
+.portal-login-heading{text-align:center;font-size:clamp(26px,3vw,38px);line-height:1.6;padding:42px 20px 0;margin:0;color:#f5d99e}
+.portal-login-heading span{display:block;font-size:.72em}
+html[lang] .site-shell.admin-portal .portal-login-heading{color:#f5d99e}
+html[lang] .site-shell.admin-portal .portal-brand small{color:#e3c08b;font-size:14px}
+html[lang] .site-shell.admin-portal .portal-masthead :is(a,button):focus-visible{outline-color:#f5d99e}
+.admin-portal .admin-auth{display:block;max-width:540px;padding:28px 20px 56px;min-height:0;margin:auto}
+.admin-portal .admin-auth .auth-aside[hidden]{display:none}
+.admin-portal .auth-card{background:#fff8ed;color:#321c15;border:1px solid #b18a51;box-shadow:0 18px 60px #0005;padding:32px}
+.admin-portal .auth-card h2{font-size:30px;line-height:1.6}
+.admin-portal .portal-footer{padding:24px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:#765338}
+.admin-portal:has(.admin-auth) .portal-footer{color:#d9be91}
+html[lang] .site-shell.admin-portal:has(.admin-auth) .portal-footer{color:#d9be91}
+.portal-toolbar{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:18px clamp(20px,4vw,64px);border-bottom:1px solid #d1b58e;background:#fff9ef;color:#40251b}
+.portal-toolbar nav{display:flex;gap:20px;flex-wrap:wrap;align-items:center;flex:1}
+.portal-toolbar nav a,.portal-toolbar nav button{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:15px;color:#632a1c;background:transparent;border:0;padding:5px;text-decoration:none;cursor:pointer}
+.admin-mode{display:inline-flex;align-items:center;gap:7px;background:#ead9b9;color:#532b1a;border:1px solid #bb9258;border-radius:4px;padding:7px 12px;font-weight:600;font-size:14px}
+.portal-user{font-size:14px}.portal-settings,.portal-access{max-width:850px;margin:40px auto;padding:0 20px}.portal-access{min-height:45vh}
+.portal-access .text-link{display:block;margin-top:20px}.portal-settings .form-card{padding:28px}.portal-settings dd{margin:6px 0 22px}.portal-settings dt{font-weight:600}
+.admin-portal .admin-shell{max-width:1600px;margin:auto}.admin-portal .admin-sidebar{background:#f0e2c8;border-inline-end:1px solid #ceb38e}
+.admin-portal .workspace-title{line-height:1.7}.admin-portal .portal-settings #account-security{margin:0}
+html[lang=ur] .admin-portal .portal-toolbar nav a,html[lang=ur] .admin-portal .portal-toolbar nav button,html[lang=ur] .admin-mode,html[lang=ur] .portal-user,html[lang=ur] .portal-footer{font-size:18px;line-height:2}
+html[lang=ur] .site-shell.admin-portal .portal-brand small{font-size:16px;letter-spacing:0;line-height:2}
+@media(max-width:700px){.portal-brand{font-size:21px}.portal-brand small{font-size:12px}.portal-toolbar{gap:12px;padding:15px}.portal-toolbar nav{gap:12px;flex-basis:100%}.admin-portal .auth-card{padding:24px}.portal-login-heading{padding-top:24px}.portal-settings{margin:24px auto}.portal-toolbar .portal-user{order:-1}}
+
+/* Management lists share the light surface all the way to their outer edge. */
+html[lang] .site-shell.admin-portal .records{background:#fff9ef;color:#321c15;border:1px solid #d4bb98;border-radius:8px;padding:0;overflow:hidden;box-shadow:0 3px 14px #56351d08}
+html[lang] .site-shell.admin-portal .record{padding:24px;gap:24px;border-color:#e0ccb0;align-items:center}
+html[lang] .site-shell.admin-portal .record>div{flex:1;min-width:0}
+html[lang] .site-shell.admin-portal .record>.button{flex-shrink:0;min-height:44px}
+html[lang] .site-shell.admin-portal .record p{margin-block:6px;line-height:1.8}
+html[lang] .site-shell.admin-portal .record small{display:block}
+
+/* Use the page scrollbar instead of clipping navigation into a second scrollbar. */
+html[lang] .site-shell.admin-portal .admin-shell{grid-template-columns:240px minmax(0,1fr)}
+html[lang] .site-shell.admin-portal .admin-sidebar{position:static;top:auto;align-self:stretch;max-height:none;overflow:visible;padding:28px 20px;background:#f0e2c8;border-color:#ceb38e}
+html[lang] .site-shell.admin-portal .workspace-title{gap:10px;margin-bottom:20px}
+html[lang] .site-shell.admin-portal .workspace-title svg{flex-shrink:0}
+html[lang] .site-shell.admin-portal .admin-sidebar nav button{padding:12px;min-height:48px}
+html[lang] .site-shell.admin-portal .admin-main{padding:32px clamp(20px,3vw,40px) 48px}
+@media(min-width:761px) and (max-width:1100px){html[lang] .site-shell.admin-portal .admin-shell{grid-template-columns:210px minmax(0,1fr)}}
+@media(max-width:760px){
+  html[lang] .site-shell.admin-portal .admin-shell{display:block}
+  html[lang] .site-shell.admin-portal .admin-sidebar{padding:18px;border-inline-end:0;border-bottom:1px solid #ceb38e}
+  html[lang] .site-shell.admin-portal .admin-sidebar nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;overflow:visible}
+  html[lang] .site-shell.admin-portal .admin-sidebar nav button{white-space:normal;gap:8px}
+  html[lang] .site-shell.admin-portal .admin-main{padding:24px 16px 36px}
+  html[lang] .site-shell.admin-portal .record{padding:20px;gap:16px;align-items:flex-start;flex-direction:column}
+}
+
+/* A compact, searchable entry picker that does not stretch beside the editor. */
+html[lang] .site-shell.admin-portal .admin-content-grid{grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:start}
+html[lang] .site-shell.admin-portal .entry-list{display:block;align-self:start;min-width:0;padding:18px;background:#fff9ef;border:1px solid #d4bb98;border-radius:8px;overflow:visible;box-shadow:0 3px 14px #56351d08}
+html[lang] .site-shell.admin-portal .entry-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html[lang] .site-shell.admin-portal .entry-panel-heading h2{font-size:21px;line-height:1.7;margin:0}
+html[lang] .site-shell.admin-portal .entry-count{background:#f0e2c8;border:1px solid #d4bb98;border-radius:20px;padding:2px 10px;font-size:14px;color:#5b3823}
+html[lang] .site-shell.admin-portal .entry-panel-hint{font-size:14px;line-height:1.8;margin:8px 0 16px}
+html[lang] .site-shell.admin-portal .entry-search{display:flex;flex-direction:row;align-items:center;gap:8px;border:1px solid #c8ad88;background:#fffdf8;border-radius:5px;padding-inline:10px;margin-bottom:16px}
+html[lang] .site-shell.admin-portal .entry-search svg{flex-shrink:0}
+html[lang] .site-shell.admin-portal .entry-search input{min-width:0;width:100%;padding:10px 0;margin:0;border:0;background:transparent;box-shadow:none;font-size:14px}
+html[lang] .site-shell.admin-portal .entry-search:focus-within{outline:2px solid #875123;outline-offset:2px}
+html[lang] .site-shell.admin-portal .entry-items{display:grid;grid-template-columns:1fr;gap:10px;min-width:0}
+html[lang] .site-shell.admin-portal .entry{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;min-width:0;max-width:none;padding:16px;text-align:start;white-space:normal;border:1px solid #ddc8aa;border-radius:6px;background:#fffdf8;box-shadow:none}
+html[lang] .site-shell.admin-portal .entry:hover:not(:disabled){background:#fbefd9;border-color:#ac7d42}
+html[lang] .site-shell.admin-portal .entry.selected{background:#f7e7ca;border-color:#875123;box-shadow:inset 3px 0 #875123}
+html[dir=rtl] .site-shell.admin-portal .entry.selected{box-shadow:inset -3px 0 #875123}
+html[lang] .site-shell.admin-portal .entry strong{line-height:1.65;overflow-wrap:anywhere}
+html[lang] .site-shell.admin-portal .entry .entry-slug{display:block;line-height:1.7;color:#755941;overflow-wrap:anywhere}
+html[lang] .site-shell.admin-portal .entry .entry-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+html[lang] .site-shell.admin-portal .entry-edit{display:inline-flex;align-items:center;gap:5px;font-size:14px;color:#651f17}
+html[lang] .site-shell.admin-portal .entry-empty{padding-block:8px}.entry-empty p{margin:0}
+html[lang=ur] .site-shell.admin-portal :is(.entry-panel-hint,.entry-count,.entry-edit,.entry-search input){font-size:16px;line-height:2}
+@media(max-width:1199px){
+  html[lang] .site-shell.admin-portal .admin-content-grid{grid-template-columns:1fr}
+  html[lang] .site-shell.admin-portal .entry-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+}
+/* Administration: an illustrated writing room, with quiet working surfaces. */
+html[lang] .site-shell.admin-portal{background:#f7e8c9 url('/images/ornate/parchment-garden.webp') center top/cover fixed;color:#321c15}
+html[lang] .site-shell.admin-portal .portal-masthead{background:#102c30 url('/images/ornate/damask.svg') center/180px;border-bottom:2px solid #c69755;position:relative;box-shadow:0 4px 16px #43241420}
+html[lang] .site-shell.admin-portal .portal-masthead:after{content:'';position:absolute;inset:6px;pointer-events:none;border:1px solid #c6975566;background:url('/images/ornate/corner.svg') left top/44px no-repeat,url('/images/ornate/corner-br.svg') right bottom/44px no-repeat}
+html[lang] .site-shell.admin-portal .portal-toolbar{background:#fff4dc url('/images/sunlit/parchment.svg') center/cover;box-shadow:0 3px 12px #43241410}
+html[lang] .site-shell.admin-portal .admin-mode{background:#102c30;color:#fff4dc;border-color:#c69755;border-radius:18px;padding:7px 14px}
+html[lang] .site-shell.admin-portal .admin-sidebar{background-color:#efe0bf;background-image:url('/images/public-scenes/books.webp'),url('/images/sunlit/parchment.svg');background-size:100% auto,cover;background-position:center bottom,center;background-repeat:no-repeat; padding-bottom:200px;border-inline-end:2px solid #c69755}
+html[lang] .site-shell.admin-portal .workspace-title{padding-bottom:18px;border-bottom:1px solid #b58545;color:#432414}
+html[lang] .site-shell.admin-portal .admin-sidebar nav{padding:12px 0;background:#f7e8c9;border-radius:10px;border:1px solid #d0b789}
+html[lang] .site-shell.admin-portal .admin-sidebar nav button{border-radius:5px;margin:3px 8px;width:calc(100% - 16px)}
+html[lang] .site-shell.admin-portal .admin-sidebar nav button.active{background:#102c30;color:#fff4dc;border-inline-start:3px solid #c69755}
+html[lang] .site-shell.admin-portal .admin-main{background: url('/images/ornate/corner-tr.svg') right 14px top 14px/85px no-repeat,url('/images/sunlit/parchment.svg') center/cover;min-height:70vh}
+html[lang] .site-shell.admin-portal .admin-main>header{padding:20px 24px;margin-bottom:24px;background:#fff4dc url('/images/ornate/damask.svg') center/180px;border:1px solid #c69755;border-radius:8px;border-inline-start:5px solid #82421f;box-shadow:0 5px 14px #4324140d}
+html[lang] .site-shell.admin-portal :is(.editor,.entry-list,.records,.portal-settings .form-card){background:#fff9ef url('/images/sunlit/parchment.svg') center/cover;border:1px solid #c8aa78;border-radius:10px;box-shadow:0 5px 18px #43241412}
+html[lang] .site-shell.admin-portal .editor{border-top:4px solid #c69755}
+html[lang] .site-shell.admin-portal .entry-list{border-top:4px solid #102c30}
+html[lang] .site-shell.admin-portal .record:nth-child(even){background:#eeddbc33}
+html[lang] .site-shell.admin-portal .record:hover{background:#f2e4cb}
+html[lang] .site-shell.admin-portal .portal-footer{background:#102c30 url('/images/ornate/damask.svg') center/160px;color:#f5d99e;border-top:2px solid #c69755;min-height:85px}
+html[lang] .site-shell.admin-portal :is(.portal-settings,.portal-access){padding:28px;background:#fff4dc url('/images/sunlit/parchment.svg') center/cover;border:1px solid #c69755;border-radius:10px;box-shadow:0 8px 24px #43241415}
+html[lang] .site-shell.admin-portal:has(.admin-auth){background:#432414 url('/images/public-scenes/reader.webp') center/cover fixed}
+html[lang] .site-shell.admin-portal .portal-login-heading{width:fit-content;max-width:calc(100% - 32px);margin:30px auto 0;padding:16px 28px;background:#102c30 url('/images/ornate/damask.svg');border:1px solid #c69755;border-radius:8px}
+@media(max-width:760px){
+ html[lang] .site-shell.admin-portal .admin-sidebar{padding-bottom:20px;background-image:url('/images/sunlit/parchment.svg');border-inline-end:0}
+ html[lang] .site-shell.admin-portal .admin-sidebar nav{padding:8px}
+ html[lang] .site-shell.admin-portal .admin-sidebar nav button{margin:0;width:100%}
+ html[lang] .site-shell.admin-portal .admin-main>header{padding:16px}
+ html[lang] .site-shell.admin-portal :is(.portal-settings,.portal-access){margin:20px 16px;padding:20px}
+}

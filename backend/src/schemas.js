@@ -15,10 +15,11 @@ export const profile = z.object({ name: text(120).optional(), language: locale.o
 // Plain text only in this first release. React must render text, never inject HTML.
 const variant = z.object({ title: text(250), summary: z.string().max(2000).default(''),
   body: z.string().max(100000).default(''),
+  preview: z.string().max(8000).default(''),
   audioUrl: z.union([z.url().startsWith('https://'), z.string().regex(audioPath)]).optional(),
 }).strict();
 export const contentSchema = z.object({
-  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
+  slug: z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u).max(120),
   status: z.enum(['draft', 'published']).default('draft'),
   translations: z.object({ en: variant.optional(), ur: variant.optional() }).strict()
     .refine(v => v.en || v.ur, 'At least one language is required'),
@@ -29,6 +30,8 @@ export const contentSchema = z.object({
   priceMinor: z.number().int().min(50).max(10000000).optional(),
   currency: z.enum(['usd', 'gbp', 'eur', 'cad', 'aed']).optional(),
   digitalAvailable: z.boolean().default(false),
+  featured: z.boolean().default(false),
+  paid: z.boolean().default(false),
   digitalFileIds: z.object({ en: z.uuid().optional(), ur: z.uuid().optional() }).strict().optional(),
 }).strict().superRefine((v, ctx) => {
   if (v.status === 'published') {
@@ -36,6 +39,8 @@ export const contentSchema = z.object({
       if (translation && !translation.audioUrl) ctx.addIssue({ code: 'custom', path: ['translations', lang, 'audioUrl'], message: 'Narration is required to publish this language' });
     }
   }
+  if (v.paid && v.status==='published')for(const [language,translation]of Object.entries(v.translations))if(!translation.body.trim())ctx.addIssue({code:'custom',path:['translations',language,'body'],message:'Paid articles require full text in each included language'});
+  if (v.paid && v.status==='published' && (!v.priceMinor || !v.currency)) ctx.addIssue({code:'custom',message:'Paid articles require a price and currency'});
   if (v.digitalAvailable && (!v.priceMinor || !v.currency)) ctx.addIssue({code:'custom', message:'Digital sale requires priceMinor and currency'});
   if (v.status === 'published' && v.digitalAvailable && !Object.values(v.digitalFileIds || {}).some(Boolean)) {
     ctx.addIssue({ code: 'custom', path: ['digitalFileIds'], message: 'Publish digital books only after attaching a private PDF edition' });

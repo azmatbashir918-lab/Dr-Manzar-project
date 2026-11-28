@@ -3,13 +3,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const COLLECTIONS = ['users','sessions','tokens','content','revisions','audit','enquiries','orders','payment_events',
   'mfa_secrets','mfa_challenges','mfa_recovery','mfa_attempts','cover_uploads','narration_uploads','private_book_files',
-  'order_editions','entitlements','download_links','payment_reversals'];
+  'order_editions','article_editions','entitlements','download_links','payment_reversals','email_otps','memberships'];
 const indexes = {
   users: [[{id:1},{unique:true}],[{email:1},{unique:true}]],
   sessions: [[{token_hash:1},{unique:true}],[{user_id:1},{}]],
   tokens: [[{token_hash:1},{unique:true}],[{user_id:1,purpose:1},{}]],
+  email_otps: [[{user_id:1,purpose:1},{unique:true}]],
   content: [[{id:1},{unique:true}],[{kind:1,slug:1},{unique:true}],[{kind:1,published_slug:1},{unique:true,partialFilterExpression:{published_slug:{$type:'string'}}}]],
-  orders: [[{id:1},{unique:true}],[{user_id:1,created_at:-1},{}],...['stripe_session','payment_intent'].map(k=>[{[k]:1},{unique:true,partialFilterExpression:{[k]:{$type:'string'}}}])],
+  orders: [[{id:1},{unique:true}],[{user_id:1,created_at:-1},{}],[{user_id:1,checkout_attempt:1},{unique:true,partialFilterExpression:{checkout_attempt:{$type:'string'}}}],...['stripe_session','payment_intent'].map(k=>[{[k]:1},{unique:true,partialFilterExpression:{[k]:{$type:'string'}}}])],
   payment_events: [[{id:1},{unique:true}]],
   revisions: [[{id:1},{unique:true}],[{content_id:1,created_at:-1},{}]],
   audit: [[{id:1},{unique:true}],[{created_at:-1},{}]],
@@ -21,6 +22,8 @@ const indexes = {
   cover_uploads: [[{id:1},{unique:true}],[{filename:1},{unique:true}]],
   narration_uploads: [[{id:1},{unique:true}],[{filename:1},{unique:true}]],
   private_book_files: [[{id:1},{unique:true}],[{filename:1},{unique:true}],[{book_id:1},{}]],
+  article_editions: [[{order_id:1},{unique:true}],[{article_id:1},{}]],
+  memberships: [[{user_id:1},{unique:true}],[{stripe_subscription_id:1},{unique:true,partialFilterExpression:{stripe_subscription_id:{$type:'string'}}}]],
   order_editions: [[{order_id:1,language:1},{unique:true}]],
   entitlements: [[{id:1},{unique:true}],[{order_id:1,file_id:1},{unique:true}],[{user_id:1,created_at:-1},{}]],
   download_links: [[{token_hash:1},{unique:true}]],
@@ -36,7 +39,7 @@ export async function openDatabase({uri,name,client:suppliedClient}={}) {
     const database=client.db(name), hello=await database.command({hello:1});
     if (!hello.setName && hello.msg!=='isdbgrid') throw new Error('MongoDB must be a replica set or sharded cluster for atomic payments and authentication.');
     for (const collection of COLLECTIONS) for (const [key,options] of indexes[collection] || []) await database.collection(collection).createIndex(key,options);
-    for (const collection of ['sessions','tokens','mfa_challenges','download_links']) await database.collection(collection).createIndex({expires_on:1},{expireAfterSeconds:0});
+    for (const collection of ['sessions','tokens','mfa_challenges','download_links','email_otps']) await database.collection(collection).createIndex({expires_on:1},{expireAfterSeconds:0});
     const scope=new AsyncLocalStorage();
     const options=extra=>({...extra,...(scope.getStore()?{session:scope.getStore()}:{})});
     const withExpiry=doc=>doc.expires_at!==undefined?{...doc,expires_on:new Date(doc.expires_at)}:doc;

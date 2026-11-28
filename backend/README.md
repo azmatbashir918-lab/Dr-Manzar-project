@@ -18,6 +18,14 @@ Set `MONGODB_URI` and `MONGODB_DB` privately before starting. Use Atlas or a loc
 
 Run `npm.cmd test` for the current integration suite against a **real, isolated MongoDB replica set** using `mongodb-memory-server`. Tests never use your Atlas database or `.env` credentials. The test dependency downloads an official MongoDB binary, or use `MONGOMS_SYSTEM_BINARY` to supply an existing compatible `mongod` executable. Root shortcuts: `npm.cmd run dev:api` and `npm.cmd test`.
 
+If local startup reports `ECONNREFUSED` specifically during Atlas SRV DNS lookup, first check the machine's DNS service. For the local review session, the API can use public DNS for its own process without changing Windows settings. From `backend`, run:
+
+```powershell
+node --env-file-if-exists=.env --input-type=module -e "import dns from 'node:dns'; dns.setServers(['1.1.1.1','8.8.8.8']); await import('./src/server.js');"
+```
+
+This only changes DNS lookup for that running process. It does not bypass Atlas authentication or its network access list. The normal `npm.cmd start` command continues to use system DNS.
+
 ## MongoDB connection preparation
 
 The official MongoDB driver and a read-only connection check are available. Set `MONGODB_URI` privately in `backend/.env` and `MONGODB_DB=dr_manzar`, then run `npm.cmd run check:mongodb` from `backend/`. The checker performs a ping, prints no URI/password, writes no records, and uses a 20-second overall deadline. Authentication errors require correcting the Atlas database-user credentials, including percent-encoding reserved characters in the URI. Never share the `.env` file.
@@ -32,36 +40,43 @@ Run `npm.cmd run create-admin` from this directory (or `npm.cmd run setup:admin`
 
 JSON requests; prefix all endpoints below with `/api/v1`. Registration requires `name`, `email`, `password`, `acceptTerms: true`; optional `language` (`ur`/`en`) and `marketingConsent` (default false).
 
-Development mail is saved as sensitive local JSON under `data/mail/`. Open the latest message locally to obtain the verification/reset link. Links carry tokens in a URL fragment; the future React screen must send that token to the API in JSON. There is no public mail-preview endpoint and tokens are not returned in API responses. Use SMTP settings and `MAIL_MODE=smtp` to send mail. Templates are currently English; translated email templates remain pending.
+Signup and password reset use six-digit email OTPs. With `MAIL_MODE=resend`, set `RESEND_API_KEY` and a permitted `MAIL_FROM` privately. English and Urdu emails contain a code and a plain page link; the code is never embedded in the URL or returned by an API. `MAIL_MODE=file` saves sensitive development messages under `data/mail/`; SMTP remains an optional local transport. No public mail-preview endpoint exists.
+
+Signup: register, enter `{email,code}` on `/verify-email`, then sign in. Reset: request a code, submit `{email,code}` to `/auth/verify-reset-otp`, then submit the returned `resetToken` with the new password. React keeps the reset authorization only in component memory; it is not a login session. Refreshing after code verification requires a new code. Password reset revokes sessions and pending staff challenges without removing staff MFA.
+
+Codes expire after 10 minutes, are consumed once and are stored as purpose/account/generation-bound HMAC hashes using the persistent server key. Resend has a 60-second cooldown and a five-send hourly account limit. Five wrong guesses exhaust a 15-minute attempt window; resending cannot reset that budget. The final password-reset authorization expires after five minutes and is single-use. Expiry is checked in queries, independently of MongoDB TTL cleanup. Neutral request responses conceal account eligibility, including provider failures; server logs record only a delivery-failure category, never codes or provider responses. Re-request after a failed email; queued delivery/retries remain future work. Old link-token API bodies are rejected; request a fresh OTP.
 
 Login returns a secure-session cookie (HttpOnly, SameSite=Lax; Secure for production configuration) and a CSRF token. React requests must use `credentials: 'include'`. Read the current token from login or `GET /auth/me`; send it in `X-CSRF-Token` for protected mutations. Tokens expire after 8 hours. Password reset revokes all sessions. Failed logins use generic messages and are IP-rate-limited; distributed/account-level protection is pending. Do not add a reverse-proxy trust setting without validating your deployment's actual proxy chain.
 
-**Staff exception:** owner/editor password verification returns HTTP 202 with `{mfaRequired,setupRequired,challenge,expiresIn:300}` and **no new session**. Staff must complete the MFA flow below. Readers retain the normal login flow.
+**Two-factor policy:** owner/editor accounts require MFA by default, and readers can opt in. Accounts with an enabled authenticator return HTTP 202 with `{mfaRequired,setupRequired,challenge,expiresIn:300}` and no new session until verification. A staff account may explicitly opt out after confirming its current password and unused second-factor proof. See [Account security](../docs/ACCOUNT-SECURITY.md) for the per-account controls and APIs.
 
-## Admin two-factor authentication (implemented, API only)
+## Account two-factor authentication
 
 1. `POST /auth/login` with the staff email/password obtains a short-lived challenge.
-2. If `setupRequired` is true, `POST /auth/mfa/setup` with `{challenge}`. Add the returned manual `secret` to an authenticator app. `otpauthUri` is supplied for a future frontend to render as a QR code locally. Do not send secrets to an external QR service. Setup alone grants no admin access.
+2. If `setupRequired` is true, `POST /auth/mfa/setup` with `{challenge}`. Add the returned manual `secret` to an authenticator app or scan the QR rendered locally by the frontend from `otpauthUri`. Do not send secrets to an external QR service. Setup alone grants no admin access.
 3. `POST /auth/mfa/verify` with `{challenge,code:"123456"}`. A valid authenticator code completes enrolment and returns the session cookie, user, CSRF token and **10 recovery codes, displayed once**. Store recovery codes securely offline. The setup challenge expires after five minutes and is single-use on success.
 4. On subsequent sign-ins, `setupRequired` is false. Send the authenticator code directly to `/auth/mfa/verify` with the new challenge. No setup secret is returned again.
-5. If the authenticator is unavailable, submit one stored recovery code as `code`. It is consumed once and creates an MFA-verified session; it does not disable MFA. No bypass/reset endpoint is provided. Authenticator replacement and recovery-code regeneration are separate future account-management work, not part of this step. Retain the remaining codes.
+5. If the authenticator is unavailable, submit one stored recovery code as `code`. It is consumed once and creates an MFA-verified session; recovery sign-in does not automatically disable MFA. In Account → Security, a signed-in reader or staff member can turn MFA off using the current password and an unused authenticator/recovery code. Turning it on again requires password confirmation and a new verified setup, which issues new recovery codes. There is no password-only bypass for an enabled factor.
 
 TOTP uses RFC 6238 SHA-1, six digits and 30-second periods, accepting one neighbouring period for clock drift. Each accepted time step is recorded to reject replay; an immediately reused code can therefore fail until the next period. Keep server/device clocks correct. Five failed MFA verifications lock the account's MFA attempts for 15 minutes, even if a new password challenge is requested. Challenge verification is also IP-rate-limited. Expired/used challenges require restarting sign-in.
 
+The fifth failed code immediately returns `429 MFA_LOCKED`, `lockedUntil` and `Retry-After`; the frontend displays the remaining time and stops repeated submissions. A correct code is accepted before the attempt limit, but cannot bypass an active lock. After waiting, sign in again because the five-minute challenge will have expired. During unfinished enrollment, the encrypted setup key remains stable across password sign-in retries for up to one hour, so retrying does not silently invalidate the scanned QR. Password changes invalidate that pending key; successful enrollment removes the pending copy. Always use the current authenticator code for the QR shown on the setup page, not the separate email OTP.
+
 Authenticator secrets are encrypted with AES-256-GCM and bound to the user; recovery codes and challenge tokens are stored as hashes. Set optional `MFA_ENCRYPTION_KEY` to 64 hex characters, or development will create `data/mfa.key` with a cryptographically random persistent key. **Back up this key separately and securely; losing or changing it prevents authenticator secret decryption.** Windows filesystem access must be restricted to the service account; POSIX file modes alone are not Windows ACL protection. Neither keys nor codes are logged. All auth responses use `Cache-Control: no-store`.
 
-Admin endpoints require both an enrolled authenticator and an MFA-verified session. Pre-existing password-only staff sessions cannot access them. Completing initial setup revokes old sessions. Password resets revoke sessions and outstanding MFA challenges without removing the enrolled second factor. Suspension prevents challenge completion.
+Admin endpoints require a verified owner/editor session and enforce that account's current MFA preference. When a factor is enabled, an MFA-verified session is required; without a factor, staff access is allowed only after explicit self-service opt-out. Pre-existing password-only staff sessions without that opt-out cannot access them. Enrollment and disabling revoke old sessions and challenges; disabling also deletes the old factor and recovery codes. Password resets revoke sessions/challenges without removing the enrolled factor. Suspension prevents challenge completion. References to authorized/MFA staff below use this current policy, not a frontend-only switch.
 
 | Method | Route | Purpose |
 |---|---|---|
 | POST | `/auth/register` | Create reader and send verification; neutral response for existing email |
 | POST | `/auth/resend-verification` | `{email}` |
-| POST | `/auth/verify-email` | `{token}`; single use, 24-hour expiry |
+| POST | `/auth/verify-email` | `{email,code}`; six digits, single use, 10-minute expiry |
 | POST | `/auth/login` | `{email,password}`; verified email required |
 | GET | `/auth/me` | Own profile and CSRF token |
 | POST | `/auth/logout` | Revoke current session |
 | POST | `/auth/forgot-password` | `{email}`; neutral response |
-| POST | `/auth/reset-password` | `{token,password}`; single use, 30-minute expiry |
+| POST | `/auth/verify-reset-otp` | `{email,code}`; returns short-lived `resetToken` after code verification |
+| POST | `/auth/reset-password` | `{resetToken,password}`; single use, five-minute authorization |
 | PATCH | `/users/me` | Name, language, optional profile and marketing preference |
 
 Profile fields: `profile: {country,city,phone,interests: []}`. Email/role/status cannot be changed with this endpoint.
@@ -225,6 +240,10 @@ Errors: 400 missing/extra fields or invalid language, 401 sign-in missing, 403 M
 
 ## Stripe test APIs
 
+See [STRIPE-TEST-MODE.md](../STRIPE-TEST-MODE.md) for the local sandbox/CLI setup. `stripe:configure` stores credentials privately, `stripe:check` validates API access and `stripe:listen` forwards signed test webhooks. Both a test API key and signing secret are required before checkout can begin. Standard, restricted and claimable sandbox test keys are supported; live keys/events are rejected. `GET /api/v1/payments/status` returns only `{mode:"test",ready:boolean}`.
+
+Checkout accepts `{bookId,attemptId?}`. The React client sends a stable UUID for retries; MongoDB makes it unique per buyer. Repeated/concurrent attempts reuse the same order and Stripe idempotency key. The Stripe request and edition snapshots are retained, so a retry after a lost response preserves the original purchase. API version `2026-10-28.endive` is pinned; align webhook payloads with it. Full account-backed Checkout testing still requires successfully authenticated sandbox credentials and an active listener.
+
 Set test `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` locally. Live keys are rejected. No credentials have been added.
 
 | Method | Route | Purpose |
@@ -268,3 +287,11 @@ This is a working development implementation, **not a production-ready completio
 - Deployment selection, migration strategy, backups/restore checks, HTTPS/proxy setup and audit of the complete frontend/backend flow.
 
 Use a MongoDB replica set (including Atlas) with persistent storage and backups. With `MEDIA_STORAGE=mongodb`, include GridFS `media.files` and `media.chunks` in backups. Local disk mode alone is unsuitable for an ephemeral hosting filesystem. Storage quota management, cache eviction and orphan reconciliation remain operational work before scaling or hosting a large library.
+
+## Dedicated admin portal authentication
+
+`POST /api/v1/auth/admin/login` accepts the same `{email,password}` as reader login, sharing rate limits, passwords, MongoDB users/sessions and MFA. It additionally requires a verified, active owner/editor before issuing a challenge or session. `GET /api/v1/admin/session` revalidates session, verification, role and the current MFA policy. Public signup/profile cannot assign administrative roles. No-store caching applies to admin API errors as well as successful responses. See [Admin portal](../docs/ADMIN-PORTAL.md) for routes, compatibility, recovery and validation.
+
+## Article membership foundation
+
+The first subscription chunk adds private membership status (`GET /api/v1/memberships/me`) and server-side paid-article text/audio access. Individual purchases retain their immutable editions and take priority. Membership grants only current published paid articles through a confirmed paid period, never books or purchase ownership. There is no membership write endpoint, subscription Checkout, webhook activation or configured monthly price yet. `checkoutEnabled` remains false. See [implementation and remaining chunks](../docs/MEMBERSHIPS.md).
