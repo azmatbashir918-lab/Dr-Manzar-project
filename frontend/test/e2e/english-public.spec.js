@@ -5,7 +5,13 @@ test('English scenery loads at full opacity without scene overlays, with separat
     await page.goto(`/en/${path}`);await expect(page.locator('.loading')).toHaveCount(0);
     const scenes=await page.locator('.english-library,.library-hero,.scene-heading,.about-scene').evaluateAll(nodes=>nodes.map(el=>{const s=getComputedStyle(el);return {image:s.backgroundImage,size:s.backgroundSize,opacity:s.opacity,filter:s.filter,overlay:getComputedStyle(el,'::before').backgroundImage};}));
     for(const scene of scenes){expect(scene.opacity).toBe('1');expect(scene.filter).toBe('none');expect(scene.size).toBe('cover');expect(scene.image).toContain('url(');expect(scene.image).not.toContain('gradient');expect(scene.overlay).not.toContain('gradient');const url=scene.image.match(/url\("?([^"\)]+)/)[1];expect((await page.request.get(url)).ok()).toBe(true);}
-    for(const panel of await page.locator('.hero-copy,.scene-heading-copy,.reading-header,.auth-card').all())await expect(panel).toHaveCSS('background-color','rgb(247, 232, 201)');
+    // The approved homepage integrates its copy into the clear library scenery.
+    if(path===''){
+      await expect(page.locator('.hero-copy')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      await expect(page.locator('.hero-copy')).toHaveCSS('opacity','1');
+      await expect(page.locator('.hero-copy h1')).toBeVisible();
+    }
+    for(const panel of await page.locator('.scene-heading-copy,.reading-header,.auth-card').all())await expect(panel).toHaveCSS('background-color','rgb(247, 232, 201)');
   }
 });
 

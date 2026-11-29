@@ -18,6 +18,9 @@ export function testingAccess(config){
     if(valid(req.cookies[name]))return res.redirect(303,'/');
     // Browser location, not forwarded host headers, selects the canonical UI.
     // Origin remains mandatory and exact for every state-changing request.
+    // Helmet's default no-referrer policy serializes a navigation-form POST's
+    // Origin as null. Preserve the real origin without relaxing POST validation.
+    res.set('Referrer-Policy','strict-origin-when-cross-origin');
     const accessUrl=new URL('/api/v1/testing-access',config.origin).href;
     const nonce=randomBytes(18).toString('base64');
     const target=JSON.stringify(accessUrl).replace(/</g,'\\u003c');

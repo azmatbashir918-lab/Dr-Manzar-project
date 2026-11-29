@@ -1,4 +1,4 @@
-﻿import {test,expect} from '@playwright/test';
+import {test,expect} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
 
 test('ornate styling applies to English while Urdu layout and typography stay unchanged',async({page})=>{
@@ -6,7 +6,8 @@ test('ornate styling applies to English while Urdu layout and typography stay un
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});
     await page.goto('/en');await expect(page.locator('.loading')).toHaveCount(0);await page.evaluate(()=>document.fonts.ready);
-    await expect(page.locator('.site-shell')).toHaveCSS('background-image',/library-hero/);
+    await expect(page.locator('.site-shell')).toHaveCSS('background-image',width>=1100?/parchment-garden/:/library-hero/);
+    await expect(page.locator('.library-hero')).toHaveCSS('background-image',/reference-library/);
     await page.screenshot({path:`../output/english-ornate/en-${width}-home.png`,fullPage:true});
     for(const path of ['/ur','/ur/books','/ur/sign-in']){
       await page.goto(path);await expect(page.locator('.loading')).toHaveCount(0);await page.evaluate(()=>document.fonts.ready);
@@ -21,4 +22,3 @@ test('ornate styling applies to English while Urdu layout and typography stay un
     }
   }
 });
-

@@ -251,6 +251,7 @@ test('tester origin policy supports canonical navigation and ignores spoofed pro
     const html=await page.text();assert.ok(html.includes('action="https://dev.manzarulhaque.com/api/v1/testing-access"'));
     assert.ok(html.includes('window.location.origin'));assert.ok(html.includes('window.location.replace'));
     assert.ok(!html.includes(f.config.testAccessPassword));assert.ok(!html.includes('untrusted.example'));
+    assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
     assert.match(page.headers.get('content-security-policy'),/script-src 'nonce-/);
     assert.match(page.headers.get('content-security-policy'),/form-action https:\/\/dev\.manzarulhaque\.com/);
   }

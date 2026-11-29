@@ -1,4 +1,11 @@
-﻿# Unified private development access
+# Unified private development access
+
+## Latest verified fix: browser form Origin
+
+Helmet's `no-referrer` header made the native tester form POST send `Origin: null`, so the exact APP_ORIGIN check rejected it. This was reproduced in Chrome with Helmet and a Host-rewriting frontend proxy. The live entry page was confirmed to have this header even with canonical navigation already deployed.
+
+Only the tester entry response now sets `Referrer-Policy: strict-origin-when-cross-origin`. Origin validation itself is unchanged; missing/null/untrusted origins are rejected. Host/forwarded headers are not authorization inputs. No environment, proxy, credential, cookie, MFA or CSRF changes were needed. See the confirmed-root-cause section below for evidence and tests.
+
 
 ## Request flow
 
@@ -59,3 +66,25 @@ Correction: render an absolute form action using the configured APP_ORIGIN. A no
 Regression tests cover GET/HEAD without Origin, canonical form action, CSP, forged forwarded host/proto, forged Referer, absent/null/wrong/lookalike Origin and correct Origin even with misleading forwarded headers. Chrome's local proxy smoke check now starts on the backend host, follows canonical navigation, signs in and confirms secure cookie behavior and account-page navigation. No credentials were sent to the live services during diagnostics.
 
 Origin-fix validation: all 76 backend tests passed, Chrome canonical-navigation/reverse-proxy smoke test passed, node --check and git diff --check passed. No frontend files, environment values, proxy configuration, commits, pushes or deployments changed in this correction.
+
+## Confirmed browser root cause (supersedes the earlier tentative diagnosis)
+
+A real Chromium reproduction with the application's Helmet middleware shows the tester navigation-form POST sending the literal Origin value `null`. Helmet defaults Referrer-Policy to no-referrer. The Fetch Standard's append-Origin algorithm sets a non-CORS navigation request's serialized Origin to null under this policy. A manually constructed POST with the correct Origin bypassed this browser behavior, which explains why the earlier command-line probes passed origin validation and why the earlier smoke helper (without Helmet) missed the defect.
+
+The exact rejection remains req.get('origin') !== config.origin. Host and forwarded host/proto do not participate. APP_ORIGIN is already correct in the observed live responses. No trust-proxy change is needed to authorize tester requests; untrusted forwarded headers remain unusable as an origin bypass. GET/HEAD navigation does not require an Origin. Form submission is POST and does.
+
+Fix: set Referrer-Policy: strict-origin-when-cross-origin on the tester GET entry response only. Other application pages retain their existing Helmet policy. Missing, null, arbitrary and lookalike Origin values remain rejected for state-changing requests. Existing canonical entry navigation and secure-cookie behavior are preserved.
+
+Tracked browser regression frontend/test/e2e/testing-access-proxy.spec.js includes Helmet and a real frontend reverse proxy that rewrites Host to an internal backend address while preserving Origin. It verifies actual browser-generated POST Origin, canonical redirects, secure cookie flags and host isolation, registration-page refresh, protected APIs, empty browser storage, rejected forged/missing/null origins and public health. Before the fix, the Helmet-based reproduction failed with Origin null and TEST_ACCESS_ORIGIN. After the fix it sends the frontend Origin and succeeds.
+
+Primary references: https://fetch.spec.whatwg.org/#append-a-request-origin-header and https://github.com/helmetjs/helmet#referrer-policy . No live tester credentials were used.
+Live confirmation: the deployed frontend entry page returned Referrer-Policy: no-referrer while already containing the canonical form action and browser-origin navigation script. This establishes that canonical navigation alone did not fix the reported browser-form issue. The previous diagnostic conclusion was incomplete; the Helmet policy/browser-generated null Origin interaction is reproduced and corrected by this patch.
+
+## Final validation for the Referrer-Policy correction
+
+- All backend tests: 76 passed, 0 failed.
+- All frontend unit tests: 37 passed, 0 failed. Frontend production build passed.
+- Full browser suite: 45 executed; 43 passed initially. Two legacy visual assertions expected the former homepage root image and opaque hero surface. They were updated to the approved desktop/mobile background and transparent hero; targeted reruns passed (the English public file's two cases passed, and the ornate/isolation case passed after its desktop/mobile expectation was corrected). No website styling was changed.
+- The tracked Helmet + host-rewriting proxy security regression passed both standalone and inside the full browser run. It verifies browser-generated Origin, cookies, redirects, storage, protected API rejection and public health.
+- Syntax check and git diff --check passed. The full browser HTML report retains the initial two assertion failures; the targeted rerun results described here correspond to the corrected tests.
+- No commit, push, deployment, environment, credential or proxy/trust configuration change was performed. Only the tester entry response policy, tests and documentation changed.
