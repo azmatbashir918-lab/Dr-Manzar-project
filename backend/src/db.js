@@ -1,4 +1,4 @@
-import { startupFault, startupStep } from './startup-diagnostics.js';
+import { startupFault, startupStep, attachScopeDiagnostics, SCOPE_ACTIONS } from './startup-diagnostics.js';
 import { MongoClient } from 'mongodb';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -33,11 +33,45 @@ const indexes = {
 
 // Run before any application index creation or writes. Fail closed if privileges
 // cannot be established; a development-looking database name alone is insufficient.
+const administrativeActions = new Set(['grantRole','revokeRole','createUser','updateUser','dropUser','createRole','updateRole','dropRole']);
+export function inspectStagingPrivileges(info,name){
+  const privileges=Array.isArray(info?.authenticatedUserPrivileges)?info.authenticatedUserPrivileges:[];
+  const failedConditions=[];
+  if(!Array.isArray(info?.authenticatedUsers)||!info.authenticatedUsers.length)failedConditions.push('no_authenticated_users');
+  if(!Array.isArray(info?.authenticatedUserPrivileges))failedConditions.push('privileges_not_returned');
+  else if(!privileges.length)failedConditions.push('empty_privileges');
+  const rejectedPrivileges=[];
+  privileges.forEach((privilege,index)=>{
+    const resource=privilege?.resource,actions=Array.isArray(privilege?.actions)?privilege.actions:[];
+    const reasons=[];
+    // Keep the existing isolation policy: do not grant exceptions for a role name,
+    // authentication database or Atlas label without examining its actual resources.
+    if(resource?.db!==name)reasons.push('database_mismatch');
+    if(resource?.db==='')reasons.push('wildcard_database');
+    else if(typeof resource?.db!=='string'&&!resource?.cluster&&!resource?.anyResource)reasons.push('missing_database');
+    if(resource?.cluster)reasons.push('cluster_resource');
+    if(resource?.anyResource)reasons.push('any_resource');
+    if(actions.some(action=>administrativeActions.has(action)))reasons.push('administrative_actions');
+    if(privilege?.actions!==undefined&&!Array.isArray(privilege.actions))reasons.push('invalid_actions');
+    if(!reasons.length)return;
+    rejectedPrivileges.push({index,
+      resourceKind:resource?.anyResource?'any_resource':resource?.cluster?'cluster':resource?.db===name?'configured_database':resource?.db===''?'all_databases':typeof resource?.db==='string'?'other_database':'missing_database',
+      collectionKind:resource?.collection===''?'all_collections':typeof resource?.collection==='string'?'specific_collection':'not_applicable',
+      databaseMatchesConfigured:resource?.db===name,
+      failedConditions:reasons,
+      actions:actions.filter(action=>SCOPE_ACTIONS.has(action)),
+      unrecognizedActionCount:actions.filter(action=>!SCOPE_ACTIONS.has(action)).length,
+    });
+  });
+  return {authenticatedUserCount:Array.isArray(info?.authenticatedUsers)?info.authenticatedUsers.length:0,
+    privilegeCount:privileges.length,failedConditions:[...new Set([...failedConditions,...rejectedPrivileges.flatMap(p=>p.failedConditions)])],rejectedPrivilegeCount:rejectedPrivileges.length,rejectedPrivileges};
+}
 export async function assertStagingDatabase(database,name){
   if(!name || /[\/\\. "$*<>:|?\x00]/.test(name))throw new Error('A valid configured database name is required.');
   const result=await database.command({connectionStatus:1,showPrivileges:true});
-  const info=result.authInfo,privileges=info?.authenticatedUserPrivileges;
-  if(!info?.authenticatedUsers?.length || !Array.isArray(privileges) || !privileges.length || privileges.some(p=>p.resource?.db!==name || p.resource?.anyResource || p.resource?.cluster || (p.actions||[]).some(a=>['grantRole','revokeRole','createUser','updateUser','dropUser','createRole','updateRole','dropRole'].includes(a))))throw startupFault('Staging requires a database user restricted to readWrite on its development database only.','DB_SCOPE_VIOLATION');
+  const diagnostic=inspectStagingPrivileges(result.authInfo,name);
+  if(diagnostic.failedConditions.length||diagnostic.rejectedPrivilegeCount)throw attachScopeDiagnostics(
+    startupFault('Staging requires database privileges confined to the configured development database, without cross-database or user/role-management privileges.','DB_SCOPE_VIOLATION'),diagnostic);
 }
 
 export async function openDatabase({uri,name,client:suppliedClient,enforceDatabaseScope=false,onStartup}={}) {

@@ -300,7 +300,7 @@ test('staging database isolation inspects real scoped MongoDB privileges before 
  const isolated=await openDatabase({client:scopedClient,name:database,enforceDatabaseScope:true});assert.equal(isolated.kind,'mongodb');
  await client.db('admin').command({updateUser:username,roles:[{role:'readWriteAnyDatabase',db:'admin'}]});
  const broadClient=new MongoClient(replica.getUri(),{auth:{username,password:secretPassword},authSource:'admin'});t.after(()=>broadClient.close());
- await assert.rejects(openDatabase({client:broadClient,name:database,enforceDatabaseScope:true}),/restricted/);
+ await assert.rejects(openDatabase({client:broadClient,name:database,enforceDatabaseScope:true}),{code:'DB_SCOPE_VIOLATION'});
 });
 
 test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{
@@ -1023,7 +1023,7 @@ test('complete startup reports real scoped-permission and duplicate-index failur
   process.env={...previous,PORT:'0',HOST:'127.0.0.1'};
   const uri=new URL(replica.getUri());uri.username=user;uri.password=pwd;uri.searchParams.set('authSource','admin');config.mongoUri=uri.href;config.mongoDb=name;
   let records=[];await assert.rejects(startServer(config,r=>records.push(r)),{code:'DB_SCOPE_VIOLATION'});
-  assert.deepEqual(records.at(-1),{event:'startup_failed',step:'mongodb_scope',errorType:'Error',errorCode:'DB_SCOPE_VIOLATION',message:'Staging requires a database user restricted to readWrite on its development database only.'});
+  const rejected=records.at(-1);assert.equal(rejected.event,'startup_failed');assert.equal(rejected.step,'mongodb_scope');assert.equal(rejected.errorCode,'DB_SCOPE_VIOLATION');assert.ok(rejected.databaseScope.rejectedPrivilegeCount>0);assert.ok(rejected.databaseScope.rejectedPrivileges.some(p=>p.failedConditions.includes('wildcard_database')));
   assert.equal(records.some(r=>r.step==='mongodb_indexes'),false);
   await client.db('admin').command({updateUser:user,roles:[{role:'readWrite',db:name}]});
   await client.db(name).collection('users').insertMany([{id:'duplicate-fixture',email:'one@example.com'},{id:'duplicate-fixture',email:'two@example.com'}]);

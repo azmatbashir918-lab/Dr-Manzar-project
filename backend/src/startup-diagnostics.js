@@ -2,6 +2,32 @@
 // causes, stacks, URLs, database names and key/duplicate-record values are never serialized.
 const details = new WeakMap();
 const messages = new WeakMap();
+const scopeDiagnostics = new WeakMap();
+export const SCOPE_ACTIONS = new Set(('find insert update remove createCollection createIndex dropIndex collMod dropCollection listCollections listIndexes listSearchIndexes createSearchIndexes dropSearchIndex updateSearchIndex changeStream convertToCapped emptycapped killCursors planCacheRead collStats dbStats dbHash bypassDocumentValidation listSessions listOwnSessions getParameter useUUID listDatabases inprog killop enableProfiler bypassDefaultMaxTimeMS changeOwnPassword changeOwnCustomData grantRole revokeRole createUser updateUser dropUser createRole updateRole dropRole').split(' '));
+const scopeReasons = new Set(['no_authenticated_users','privileges_not_returned','empty_privileges','database_mismatch','wildcard_database','missing_database','cluster_resource','any_resource','administrative_actions','invalid_actions']);
+const resourceKinds = new Set(['configured_database','other_database','all_databases','cluster','any_resource','missing_database']);
+const collectionKinds = new Set(['all_collections','specific_collection','not_applicable']);
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+const labels = (values, allowed) => Array.isArray(values) ? [...new Set(values.filter(value => allowed.has(value)))] : [];
+// Rebuild the diagnostic from fixed labels and counts; never spread an arbitrary server object.
+export function attachScopeDiagnostics(error, diagnostic) {
+  scopeDiagnostics.set(error, {
+    authenticatedUserCount:count(diagnostic.authenticatedUserCount),
+    privilegeCount:count(diagnostic.privilegeCount),
+    failedConditions:labels(diagnostic.failedConditions,scopeReasons),
+    rejectedPrivilegeCount:count(diagnostic.rejectedPrivilegeCount),
+    rejectedPrivileges:(Array.isArray(diagnostic.rejectedPrivileges)?diagnostic.rejectedPrivileges:[]).slice(0,50).map(p=>({
+      index:count(p.index),
+      resourceKind:resourceKinds.has(p.resourceKind)?p.resourceKind:'missing_database',
+      collectionKind:collectionKinds.has(p.collectionKind)?p.collectionKind:'not_applicable',
+      databaseMatchesConfigured:p.databaseMatchesConfigured===true,
+      failedConditions:labels(p.failedConditions,scopeReasons),
+      actions:labels(p.actions,SCOPE_ACTIONS),
+      unrecognizedActionCount:count(p.unrecognizedActionCount),
+    })),
+  });
+  return error;
+}
 const types = new Set(['Error','TypeError','RangeError','SyntaxError','MongoServerError','MongoServerSelectionError','MongoNetworkError','MongoNetworkTimeoutError','MongoParseError','MongoTopologyClosedError','MongoCompatibilityError','MongoRuntimeError']);
 const codes = new Set(['CONFIG_INVALID','DB_SCOPE_VIOLATION','DB_TOPOLOGY_UNSUPPORTED','EADDRINUSE','EADDRNOTAVAIL','EACCES','EPERM','ENOENT','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ETIMEDOUT','ECONNRESET','ERR_SOCKET_BAD_PORT','ERR_INVALID_ARG_VALUE','ERR_INVALID_ARG_TYPE','ERR_TLS_CERT_ALTNAME_INVALID','UNABLE_TO_VERIFY_LEAF_SIGNATURE','CERT_HAS_EXPIRED']);
 export function startupFault(message, code = 'CONFIG_INVALID') {
@@ -39,5 +65,5 @@ export function startupFailure(error) {
   const cause = error?.cause;
   const causeType = types.has(cause?.name) ? cause.name : undefined;
   const causeCode = Number.isInteger(cause?.code) ? cause.code : codes.has(cause?.code) ? cause.code : undefined;
-  return {event:'startup_failed',step,errorType:type,errorCode:code,message,...(causeType?{causeType}:{}),...(causeCode!==undefined?{causeCode}:{})};
+  return {event:'startup_failed',step,errorType:type,errorCode:code,message,...(causeType?{causeType}:{}),...(causeCode!==undefined?{causeCode}:{}),...(scopeDiagnostics.has(error)?{databaseScope:scopeDiagnostics.get(error)}:{})};
 }

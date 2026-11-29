@@ -1,6 +1,7 @@
 ﻿import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {openDatabase,assertStagingDatabase} from '../../src/db.js';
+import {openDatabase,assertStagingDatabase,inspectStagingPrivileges} from '../../src/db.js';
+import {startupFailure,attachScopeDiagnostics,startupFault} from '../../src/startup-diagnostics.js';
 const name='existing_client_database';
 const info=privileges=>({authenticatedUsers:[{user:'fixture',db:'admin'}],authenticatedUserPrivileges:privileges});
 const scoped={resource:{db:name,collection:''},actions:['find','insert','update','remove','createIndex']};
@@ -14,4 +15,42 @@ test('staging database guard admits scoped credentials before indexes and reject
  await assert.rejects(assertStagingDatabase({command:async()=>({authInfo:{authenticatedUsers:[]}})},name));
  await assert.rejects(assertStagingDatabase({command:async()=>{throw Error('unavailable')}},name));
  await assert.rejects(assertStagingDatabase({command:async()=>assert.fail('must reject before contacting database')},'invalid/database'));
+});
+
+
+test('scope diagnostics identify exact rejection conditions without logging database or collection identities',async()=>{
+ const fixtures=[
+  [{...scoped,resource:{db:'',collection:''}},['database_mismatch','wildcard_database'],'all_databases'],
+  [{...scoped,resource:{db:'sensitive-other-db',collection:'sensitive-collection'}},['database_mismatch'],'other_database'],
+  [{resource:{cluster:true},actions:['listOwnSessions']},['database_mismatch','cluster_resource'],'cluster'],
+  [{resource:{anyResource:true},actions:['find']},['database_mismatch','any_resource'],'any_resource'],
+  [{resource:{},actions:['find']},['database_mismatch','missing_database'],'missing_database'],
+  [{...scoped,actions:['grantRole']},['administrative_actions'],'configured_database'],
+  [{...scoped,actions:'private-malformed-value'},['invalid_actions'],'configured_database'],
+ ];
+ for(const [privilege,reasons,kind] of fixtures){
+  const diagnostic=inspectStagingPrivileges(info([scoped,privilege]),name);
+  assert.equal(diagnostic.rejectedPrivilegeCount,1);assert.deepEqual(diagnostic.failedConditions,reasons);
+  assert.equal(diagnostic.rejectedPrivileges[0].index,1);assert.equal(diagnostic.rejectedPrivileges[0].resourceKind,kind);
+  let failure;try{await assertStagingDatabase({command:async()=>({authInfo:info([scoped,privilege])})},name);}catch(error){failure=startupFailure(error);}
+  assert.equal(failure.errorCode,'DB_SCOPE_VIOLATION');assert.deepEqual(failure.databaseScope.failedConditions,reasons);
+  for(const sensitive of [name,'sensitive-other-db','sensitive-collection','private-malformed-value'])assert.ok(!JSON.stringify(failure).includes(sensitive));
+ }
+ for(const [auth,reason] of [[{authenticatedUsers:[],authenticatedUserPrivileges:[scoped]},'no_authenticated_users'],[{authenticatedUsers:[{}]},'privileges_not_returned'],[info([]),'empty_privileges']]){
+  assert.ok(inspectStagingPrivileges(auth,name).failedConditions.includes(reason));
+ }
+});
+
+test('legitimate same-database and system.js/search privileges pass regardless of the admin authentication database',async()=>{
+ const auth={...info([scoped,{resource:{db:name,collection:'system.js'},actions:['find','listSearchIndexes','createSearchIndexes']}]),authenticatedUserRoles:[{role:'readWrite',db:name}]};
+ const diagnostic=inspectStagingPrivileges(auth,name);assert.equal(diagnostic.rejectedPrivilegeCount,0);assert.deepEqual(diagnostic.failedConditions,[]);
+ await assertStagingDatabase({command:async()=>({authInfo:auth})},name);
+});
+
+test('scope diagnostic attachment logs only allowlisted labels, counts and bounded entries',()=>{
+ const sensitive='sensitive-fixture-value';
+ const diagnostic={authenticatedUserCount:1,privilegeCount:60,failedConditions:['wildcard_database',sensitive],rejectedPrivilegeCount:60,
+ rejectedPrivileges:Array.from({length:60},()=>({index:0,resourceKind:sensitive,collectionKind:sensitive,databaseMatchesConfigured:false,failedConditions:[sensitive,'cluster_resource'],actions:[sensitive,'find'],unrecognizedActionCount:1,rawResource:{db:sensitive}})),password:sensitive};
+ const failure=startupFailure(attachScopeDiagnostics(startupFault('Fixed diagnostic','DB_SCOPE_VIOLATION'),diagnostic));
+ assert.equal(failure.databaseScope.rejectedPrivileges.length,50);assert.ok(!JSON.stringify(failure).includes(sensitive));assert.deepEqual(failure.databaseScope.failedConditions,['wildcard_database']);
 });
