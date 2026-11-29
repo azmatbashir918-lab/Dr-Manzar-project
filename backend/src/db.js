@@ -1,3 +1,4 @@
+import { startupFault, startupStep } from './startup-diagnostics.js';
 import { MongoClient } from 'mongodb';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -36,21 +37,25 @@ export async function assertStagingDatabase(database,name){
   if(!name || /[\/\\. "$*<>:|?\x00]/.test(name))throw new Error('A valid configured database name is required.');
   const result=await database.command({connectionStatus:1,showPrivileges:true});
   const info=result.authInfo,privileges=info?.authenticatedUserPrivileges;
-  if(!info?.authenticatedUsers?.length || !Array.isArray(privileges) || !privileges.length || privileges.some(p=>p.resource?.db!==name || p.resource?.anyResource || p.resource?.cluster || (p.actions||[]).some(a=>['grantRole','revokeRole','createUser','updateUser','dropUser','createRole','updateRole','dropRole'].includes(a))))throw new Error('Staging requires a database user restricted to readWrite on its development database only.');
+  if(!info?.authenticatedUsers?.length || !Array.isArray(privileges) || !privileges.length || privileges.some(p=>p.resource?.db!==name || p.resource?.anyResource || p.resource?.cluster || (p.actions||[]).some(a=>['grantRole','revokeRole','createUser','updateUser','dropUser','createRole','updateRole','dropRole'].includes(a))))throw startupFault('Staging requires a database user restricted to readWrite on its development database only.','DB_SCOPE_VIOLATION');
 }
 
-export async function openDatabase({uri,name,client:suppliedClient,enforceDatabaseScope=false}={}) {
+export async function openDatabase({uri,name,client:suppliedClient,enforceDatabaseScope=false,onStartup}={}) {
   if (!uri && !suppliedClient) throw new Error('MONGODB_URI is required.');
   if (!name || /[\/\\. "$*<>:|?\x00]/.test(name)) throw new Error('A valid MONGODB_DB is required.');
-  const client=suppliedClient || new MongoClient(uri,{serverSelectionTimeoutMS:10000,connectTimeoutMS:10000,socketTimeoutMS:20000,maxPoolSize:10,appName:'DrManzarAPI'});
+  const client=suppliedClient || await startupStep('mongodb_client',()=>new MongoClient(uri,{serverSelectionTimeoutMS:10000,connectTimeoutMS:10000,socketTimeoutMS:20000,maxPoolSize:10,appName:'DrManzarAPI'}),onStartup);
   try {
-    await client.connect();
+    await startupStep('mongodb_connect',()=>client.connect(),onStartup);
     const database=client.db(name);
-    if(enforceDatabaseScope)await assertStagingDatabase(database,name);
-    const hello=await database.command({hello:1});
-    if (!hello.setName && hello.msg!=='isdbgrid') throw new Error('MongoDB must be a replica set or sharded cluster for atomic payments and authentication.');
-    for (const collection of COLLECTIONS) for (const [key,options] of indexes[collection] || []) await database.collection(collection).createIndex(key,options);
-    for (const collection of ['sessions','tokens','mfa_challenges','download_links','email_otps']) await database.collection(collection).createIndex({expires_on:1},{expireAfterSeconds:0});
+    if(enforceDatabaseScope)await startupStep('mongodb_scope',()=>assertStagingDatabase(database,name),onStartup);
+    await startupStep('mongodb_topology',async()=>{
+      const hello=await database.command({hello:1});
+      if (!hello.setName && hello.msg!=='isdbgrid') throw startupFault('MongoDB must be a replica set or sharded cluster for atomic payments and authentication.','DB_TOPOLOGY_UNSUPPORTED');
+    },onStartup);
+    await startupStep('mongodb_indexes',async()=>{
+      for (const collection of COLLECTIONS) for (const [key,options] of indexes[collection] || []) await database.collection(collection).createIndex(key,options);
+      for (const collection of ['sessions','tokens','mfa_challenges','download_links','email_otps']) await database.collection(collection).createIndex({expires_on:1},{expireAfterSeconds:0});
+    },onStartup);
     const scope=new AsyncLocalStorage();
     const options=extra=>({...extra,...(scope.getStore()?{session:scope.getStore()}:{})});
     const withExpiry=doc=>doc.expires_at!==undefined?{...doc,expires_on:new Date(doc.expires_at)}:doc;

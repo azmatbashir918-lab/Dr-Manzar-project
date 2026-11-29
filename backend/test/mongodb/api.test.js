@@ -995,7 +995,9 @@ test('Render API-only public staging starts without any frontend build and prese
   assert.deepEqual(await readdir(root),[]);
   // Only the network destination changes to a disposable local replica. Startup and scoped permissions are real.
   const uri=new URL(replica.getUri());uri.username=username;uri.password=pwd;uri.searchParams.set('authSource','admin');
-  running=await startServer({...config,mongoUri:uri.href});
+  const records=[];running=await startServer({...config,mongoUri:uri.href},record=>records.push(record));
+  for(const step of ['configuration','mongodb_connect','mongodb_scope','mongodb_topology','mongodb_indexes','mailer','application','http_listen'])assert.ok(records.some(r=>r.step===step&&r.status==='completed'));
+  assert.equal(records.at(-1).event,'startup_ready');
   assert.ok(['0.0.0.0','::'].includes(running.server.address().address));
   const base=`http://127.0.0.1:${running.server.address().port}`;
   const health=await fetch(base+'/api/v1/health');assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok'});assert.equal((await fetch(base+'/healthz')).status,200);
@@ -1008,5 +1010,29 @@ test('Render API-only public staging starts without any frontend build and prese
   if(running){running.server.closeAllConnections();await new Promise(r=>running.server.close(r));await running.db.close();}
   await client.db(name).dropDatabase();await client.db('admin').command({dropUser:username});
   const delta=relative(resolve(tmpdir()),resolve(root));if(!delta.startsWith('manzar-api-startup-'))throw Error('Unsafe cleanup');await rm(root,{recursive:true,force:true});
+ }
+});
+
+
+test('complete startup reports real scoped-permission and duplicate-index failures without changing existing records',async t=>{
+ const previous=process.env,name='startup_failure_'+randomUUID().replaceAll('-',''),user='startup_'+randomUUID().replaceAll('-',''),pwd='disposable-startup-password';
+ const root=await mkdtemp(join(tmpdir(),'manzar-startup-failure-'));
+ const config={production:true,publicStaging:true,enforceDatabaseScope:true,origin:'https://dev.example.com',mfaKey:randomBytes(32),mediaStorageMode:'mongodb',mailMode:'resend',mailFrom:'author@example.com',resendApiKey:'fixture',privateBookDirectory:join(root,'books'),coverDirectory:join(root,'covers'),audioDirectory:join(root,'audio'),audioWorkDirectory:join(root,'work')};
+ await client.db('admin').command({createUser:user,pwd,roles:[{role:'readWriteAnyDatabase',db:'admin'}]});
+ try{
+  process.env={...previous,PORT:'0',HOST:'127.0.0.1'};
+  const uri=new URL(replica.getUri());uri.username=user;uri.password=pwd;uri.searchParams.set('authSource','admin');config.mongoUri=uri.href;config.mongoDb=name;
+  let records=[];await assert.rejects(startServer(config,r=>records.push(r)),{code:'DB_SCOPE_VIOLATION'});
+  assert.deepEqual(records.at(-1),{event:'startup_failed',step:'mongodb_scope',errorType:'Error',errorCode:'DB_SCOPE_VIOLATION',message:'Staging requires a database user restricted to readWrite on its development database only.'});
+  assert.equal(records.some(r=>r.step==='mongodb_indexes'),false);
+  await client.db('admin').command({updateUser:user,roles:[{role:'readWrite',db:name}]});
+  await client.db(name).collection('users').insertMany([{id:'duplicate-fixture',email:'one@example.com'},{id:'duplicate-fixture',email:'two@example.com'}]);
+  records=[];await assert.rejects(startServer(config,r=>records.push(r)),{code:11000});
+  assert.equal(records.at(-1).step,'mongodb_indexes');assert.equal(records.at(-1).errorType,'MongoServerError');assert.equal(records.at(-1).errorCode,11000);
+  assert.equal(await client.db(name).collection('users').countDocuments({}),2);
+  for(const text of [pwd,uri.href,'duplicate-fixture','one@example.com','two@example.com'])assert.ok(!JSON.stringify(records).includes(text));
+ }finally{
+  process.env=previous;await client.db(name).dropDatabase();await client.db('admin').command({dropUser:user});
+  const delta=relative(resolve(tmpdir()),resolve(root));if(!delta.startsWith('manzar-startup-failure-'))throw Error('Unsafe cleanup');await rm(root,{recursive:true,force:true});
  }
 });

@@ -1,0 +1,43 @@
+// Log only application-owned messages and known error metadata. Driver messages,
+// causes, stacks, URLs, database names and key/duplicate-record values are never serialized.
+const details = new WeakMap();
+const messages = new WeakMap();
+const types = new Set(['Error','TypeError','RangeError','SyntaxError','MongoServerError','MongoServerSelectionError','MongoNetworkError','MongoNetworkTimeoutError','MongoParseError','MongoTopologyClosedError','MongoCompatibilityError','MongoRuntimeError']);
+const codes = new Set(['CONFIG_INVALID','DB_SCOPE_VIOLATION','DB_TOPOLOGY_UNSUPPORTED','EADDRINUSE','EADDRNOTAVAIL','EACCES','EPERM','ENOENT','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ETIMEDOUT','ECONNRESET','ERR_SOCKET_BAD_PORT','ERR_INVALID_ARG_VALUE','ERR_INVALID_ARG_TYPE','ERR_TLS_CERT_ALTNAME_INVALID','UNABLE_TO_VERIFY_LEAF_SIGNATURE','CERT_HAS_EXPIRED']);
+export function startupFault(message, code = 'CONFIG_INVALID') {
+  const error = Object.assign(new Error(message), {code});
+  messages.set(error, message);return error;
+}
+export async function startupStep(step, operation, report = () => {}) {
+  report({event:'startup_step',step,status:'started'});
+  try { const result = await operation();report({event:'startup_step',step,status:'completed'});return result; }
+  catch (cause) {
+    const error = cause instanceof Error ? cause : new Error('Startup operation failed');
+    if (!details.has(error)) details.set(error, {step});
+    throw error;
+  }
+}
+export function startupFailure(error) {
+  const type = types.has(error?.name) ? error.name : 'Error';
+  const code = Number.isInteger(error?.code) ? error.code : codes.has(error?.code) ? error.code : null;
+  const step = details.get(error)?.step || 'startup';
+  let message = messages.get(error);
+  if (!message) {
+    if ([18,8000].includes(code)) message = 'MongoDB rejected the operation; check authentication and Atlas command permissions.';
+    else if (code === 13) message = 'MongoDB denied permission for this startup operation.';
+    else if ([85,86].includes(code)) message = 'An existing MongoDB index conflicts with the required index definition; no existing index was removed.';
+    else if (code === 11000) message = 'Existing records conflict with a required unique index; no records were removed.';
+    else if (code === 'EADDRINUSE') message = 'The configured listener address or port is already in use.';
+    else if (['EACCES','EPERM'].includes(code)) message = 'The process lacks permission for this startup operation.';
+    else if (type === 'MongoServerSelectionError') message = 'MongoDB server selection failed; check Atlas network access, DNS, TLS and availability.';
+    else if (step === 'configuration') message = 'Configuration could not be loaded; check required settings and local file permissions.';
+    else if (step === 'mongodb_connect') message = 'MongoDB connection failed; check connection configuration, authentication, DNS and network access.';
+    else if (step === 'mongodb_indexes') message = 'MongoDB index initialization failed; check existing indexes and database permissions.';
+    else if (step === 'http_listen') message = 'The HTTP listener could not start; check HOST and Render PORT.';
+    else message = 'The startup operation failed; inspect the reported step, error type and error code.';
+  }
+  const cause = error?.cause;
+  const causeType = types.has(cause?.name) ? cause.name : undefined;
+  const causeCode = Number.isInteger(cause?.code) ? cause.code : codes.has(cause?.code) ? cause.code : undefined;
+  return {event:'startup_failed',step,errorType:type,errorCode:code,message,...(causeType?{causeType}:{}),...(causeCode!==undefined?{causeCode}:{})};
+}

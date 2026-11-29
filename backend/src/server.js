@@ -5,17 +5,27 @@ import { createMailer } from './mail.js';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { startupStep, startupFailure } from './startup-diagnostics.js';
 
-export async function startServer(config = loadConfig()) {
-  const db = await openDatabase({uri:config.mongoUri,name:config.mongoDb,enforceDatabaseScope:config.enforceDatabaseScope});
+export async function startServer(config, report = record => console.log(JSON.stringify(record))) {
+  let db;
   try {
-    const app = createApp({ db, config, sendMail: createMailer(config) });
-    const port = Number(process.env.PORT || 8000);
-    const host = process.env.HOST || (config.production ? '0.0.0.0' : '127.0.0.1');
-    const server = app.listen(port, host);
-    await once(server, 'listening');
+    config = await startupStep('configuration',()=>config || loadConfig(),report);
+    db = await startupStep('database',()=>openDatabase({uri:config.mongoUri,name:config.mongoDb,enforceDatabaseScope:config.enforceDatabaseScope,onStartup:report}),report);
+    const sendMail = await startupStep('mailer',()=>createMailer(config),report);
+    const app = await startupStep('application',()=>createApp({db,config,sendMail}),report);
+    const server = await startupStep('http_listen',async()=>{
+      const port = Number(process.env.PORT || 8000);
+      const host = process.env.HOST || (config.production ? '0.0.0.0' : '127.0.0.1');
+      const listener = app.listen(port, host);
+      await once(listener, 'listening');return listener;
+    },report);
+    report({event:'startup_ready'});
     return {server, db};
-  } catch (error) { await db.close(); throw error; }
+  } catch (error) {
+    report(startupFailure(error));
+    await db?.close().catch(()=>{});throw error;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -24,7 +34,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(`Dr Manzar API listening on port ${server.address().port}; health: /api/v1/health`);
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(async () => { await db.close(); process.exit(0); }));
   } catch (error) {
-    console.error(error.code === 18 || error.code === 8000 ? 'MongoDB authentication failed. Check the configured Atlas credentials.' : 'API startup failed. Check staging configuration, database permissions, replica-set support, network access and port availability.');
+    // startServer already emitted a sanitized, structured failure. Never print raw errors.
     process.exitCode = 1;
   }
 }
