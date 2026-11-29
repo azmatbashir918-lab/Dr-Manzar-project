@@ -42,3 +42,20 @@ Vercel's routing specification supports an external URL destination with capture
 - Chrome local reverse-proxy smoke test passed: one tester sign-in, Secure/HttpOnly/SameSite=Lax cookie, inaccessible document.cookie proof, empty local/session storage, registration navigation, refresh and API requests without a Basic challenge.
 - git diff --check passed. No commits, pushes, deployments, database credentials or environment edits.
 - The Windows MongoDB test harness needed its fallback forced shutdown during cleanup; test process exited successfully with zero failures.
+
+## TEST_ACCESS_ORIGIN investigation and correction
+
+Live credential-free probes on 29 November 2026 found the same behavior on both domains:
+- GET and HEAD tester entry: 200 without Origin.
+- POST with Origin https://dev.manzarulhaque.com: 401 at credential validation (no credentials supplied); origin validation passed.
+- POST without Origin: 403 TEST_ACCESS_ORIGIN.
+- POST with the onrender.com Origin: 403 TEST_ACCESS_ORIGIN.
+- The response's public CORS allow-origin is already the configured development frontend, not Render. No environment/proxy change was needed for the tested legitimate Origin.
+
+The relative form action allowed users to open the form on the Render host and submit with Render's Origin, which is correctly rejected. The original browser request that triggered the report was not available; missing-Origin requests reproduce the same error, so the error alone cannot distinguish them.
+
+Correction: render an absolute form action using the configured APP_ORIGIN. A nonce-protected inline navigation script compares browser location.origin with that configured origin and sends direct-backend visitors to the frontend entry page before sign-in. The script contains only the public URL, never credentials or cookie values. An explicit canonical sign-in link is provided for browsers without JavaScript. Forwarded headers and Referer are not used for any authorization decision. POST Origin validation is unchanged and never falls back when Origin is missing. The entry page has a restrictive CSP, including nonce-only scripts, canonical form-action, base-uri none and frame-ancestors none.
+
+Regression tests cover GET/HEAD without Origin, canonical form action, CSP, forged forwarded host/proto, forged Referer, absent/null/wrong/lookalike Origin and correct Origin even with misleading forwarded headers. Chrome's local proxy smoke check now starts on the backend host, follows canonical navigation, signs in and confirms secure cookie behavior and account-page navigation. No credentials were sent to the live services during diagnostics.
+
+Origin-fix validation: all 76 backend tests passed, Chrome canonical-navigation/reverse-proxy smoke test passed, node --check and git diff --check passed. No frontend files, environment values, proxy configuration, commits, pushes or deployments changed in this correction.

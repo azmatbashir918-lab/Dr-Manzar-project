@@ -225,7 +225,7 @@ test('tester access uses a separate secure cookie, rejects CSRF/tampering and ne
   const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password',serveFrontend:true});
   const request=(path,options={})=>fetch(f.base+path,{redirect:'manual',...options});
   const denied=await request('/content/books');assert.equal(denied.status,401);assert.equal(denied.headers.get('www-authenticate'),null);assert.equal((await denied.json()).error.code,'TEST_ACCESS_REQUIRED');
-  const page=await request('/testing-access');assert.equal(page.status,200);const html=await page.text();assert.ok(!html.includes(f.config.testAccessPassword));assert.ok(!html.includes('<script'));
+  const page=await request('/testing-access');assert.equal(page.status,200);const html=await page.text();assert.ok(!html.includes(f.config.testAccessPassword));assert.ok(!/localStorage|sessionStorage/.test(html));
   const body=new URLSearchParams({username:'reviewer',password:f.config.testAccessPassword});
   for(const origin of [undefined,'https://evil.example'])assert.equal((await request('/testing-access',{method:'POST',headers:{...(origin?{Origin:origin}:{})},body})).status,403);
   const wrong=await request('/testing-access',{method:'POST',headers:{Origin:f.config.origin},body:new URLSearchParams({username:'reviewer',password:'incorrect'})});assert.equal(wrong.status,401);assert.equal(wrong.headers.get('www-authenticate'),null);
@@ -241,6 +241,32 @@ test('tester access uses a separate secure cookie, rejects CSRF/tampering and ne
   assert.equal((await request('/content/books',{headers:{Authorization:'Basic '+Buffer.from('reviewer:'+f.config.testAccessPassword).toString('base64')}})).status,401);
   assert.equal((await request('/testing-access/logout',{method:'POST',headers:{Origin:'https://evil.example',cookie}})).status,403);
   const logout=await request('/testing-access/logout',{method:'POST',headers:{Origin:f.config.origin,cookie}});assert.equal(logout.status,204);assert.match(logout.headers.get('set-cookie'),/Expires=Thu, 01 Jan 1970/);
+});
+
+test('tester origin policy supports canonical navigation and ignores spoofed proxy headers',async t=>{
+  const f=await fixture(t,{privateTesting:true,production:true,origin:'https://dev.manzarulhaque.com',testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password'});
+  const body=()=>new URLSearchParams({username:'reviewer',password:f.config.testAccessPassword});
+  for(const headers of [{},{'X-Forwarded-Host':'untrusted.example','X-Forwarded-Proto':'http'}]){
+    const page=await fetch(f.base+'/testing-access',{headers});assert.equal(page.status,200);
+    const html=await page.text();assert.ok(html.includes('action="https://dev.manzarulhaque.com/api/v1/testing-access"'));
+    assert.ok(html.includes('window.location.origin'));assert.ok(html.includes('window.location.replace'));
+    assert.ok(!html.includes(f.config.testAccessPassword));assert.ok(!html.includes('untrusted.example'));
+    assert.match(page.headers.get('content-security-policy'),/script-src 'nonce-/);
+    assert.match(page.headers.get('content-security-policy'),/form-action https:\/\/dev\.manzarulhaque\.com/);
+  }
+  assert.equal((await fetch(f.base+'/testing-access',{method:'HEAD'})).status,200);
+  for(const headers of [
+    {'X-Forwarded-Host':'dev.manzarulhaque.com','X-Forwarded-Proto':'https'},
+    {Referer:'https://dev.manzarulhaque.com/'},
+    {Origin:'https://manzar-dev-backend.onrender.com','X-Forwarded-Host':'dev.manzarulhaque.com'},
+    {Origin:'null'}, {Origin:'https://dev.manzarulhaque.com.evil.example'},
+  ]){
+    const response=await fetch(f.base+'/testing-access',{method:'POST',redirect:'manual',headers,body:body()});
+    assert.equal(response.status,403);assert.equal((await response.json()).error.code,'TEST_ACCESS_ORIGIN');
+  }
+  const allowed=await fetch(f.base+'/testing-access',{method:'POST',redirect:'manual',headers:{Origin:f.config.origin,'X-Forwarded-Host':'untrusted.example','X-Forwarded-Proto':'http'},body:body()});
+  assert.equal(allowed.status,303);assert.match(allowed.headers.get('set-cookie'),/__Host-manzar_testing=/);
+  assert.equal((await fetch(f.base+'/health')).status,200);
 });
 
 test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{
