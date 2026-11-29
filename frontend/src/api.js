@@ -12,7 +12,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if(data?.error?.code==='TEST_ACCESS_REQUIRED'){
+    if(import.meta.env?.VITE_DEPLOYMENT_MODE!=='public-staging'&&data?.error?.code==='TEST_ACCESS_REQUIRED'&&response.headers.get('X-Testing-Access')==='required'){
       window.location.assign('/api/v1/testing-access');
       const error=new Error('Tester access required');error.status=401;error.code='TEST_ACCESS_REQUIRED';throw error;
     }

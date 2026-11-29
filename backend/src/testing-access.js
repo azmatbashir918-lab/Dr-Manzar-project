@@ -38,6 +38,6 @@ export function testingAccess(config){
     if(req.method==='POST'&&req.path==='/api/v1/payments/webhook')return next();
     if(valid(req.cookies[name]))return next();
     if(req.method==='GET'&&!req.path.startsWith('/api/')&&req.accepts('html'))return res.redirect(303,'/api/v1/testing-access');
-    return res.status(401).json({error:{code:'TEST_ACCESS_REQUIRED',message:'Tester access required'}});
+    return res.set('X-Testing-Access','required').status(401).json({error:{code:'TEST_ACCESS_REQUIRED',message:'Tester access required'}});
   });return router;
 }

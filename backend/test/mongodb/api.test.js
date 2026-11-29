@@ -49,7 +49,7 @@ async function fixture(t,options={}){
 
   t.after(async()=>{await new Promise(done=>server.close(done));if(!name.startsWith('test_manzar_'))throw Error('Unsafe DB cleanup');await db.database.dropDatabase();const delta=relative(resolve(tmpdir()),resolve(root));if(!delta||delta.startsWith('..')||isAbsolute(delta)||!delta.startsWith('manzar-mongo-'))throw Error('Unsafe file cleanup');await rm(root,{recursive:true,force:true});});
   async function api(path,{method='GET',body,actor,csrf=true,raw=false,headers={}}={}){
-    const res=await fetch((path.startsWith('/api/')?base.replace('/api/v1',''):base)+path,{method,headers:{...access,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(actor?{cookie:[access.cookie,actor.cookie].filter(Boolean).join('; '),...(csrf?{'x-csrf-token':actor.csrfToken}:{})}:{}),...headers},body:body instanceof FormData?body:body?JSON.stringify(body):undefined});
+    const res=await fetch((path.startsWith('/api/')?base.replace('/api/v1',''):base)+path,{method,headers:{...access,...(config.publicStaging?{Origin:config.origin}:{}),...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(actor?{cookie:[access.cookie,actor.cookie].filter(Boolean).join('; '),...(csrf?{'x-csrf-token':actor.csrfToken}:{})}:{}),...headers},body:body instanceof FormData?body:body?JSON.stringify(body):undefined});
     if(raw)return res;return{status:res.status,data:res.status===204?null:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0],headers:res.headers};
   }
   async function primary(role){return api('/auth/login',{method:'POST',body:{email:role+'@example.com',password}});}
@@ -268,6 +268,37 @@ test('tester origin policy supports canonical navigation and ignores spoofed pro
   const allowed=await fetch(f.base+'/testing-access',{method:'POST',redirect:'manual',headers:{Origin:f.config.origin,'X-Forwarded-Host':'untrusted.example','X-Forwarded-Proto':'http'},body:body()});
   assert.equal(allowed.status,303);assert.match(allowed.headers.get('set-cookie'),/__Host-manzar_testing=/);
   assert.equal((await fetch(f.base+'/health')).status,200);
+});
+
+test('public staging serves guests without tester access but preserves account, admin, CSRF and private file controls',async t=>{
+ const f=await fixture(t,{publicStaging:true,production:true,serveFrontend:true}),root=f.base.replace('/api/v1','');
+ const guest=await fetch(root+'/en/books');assert.equal(guest.status,200);assert.match(await guest.text(),/React shell/);assert.equal(guest.headers.get('set-cookie'),null);assert.equal(guest.headers.get('www-authenticate'),null);assert.match(guest.headers.get('x-robots-tag'),/noindex/);
+ const stale=await fetch(root+'/en/books',{headers:{cookie:'__Host-manzar_testing=invalid'}});assert.equal(stale.status,200);assert.equal(stale.headers.get('set-cookie'),null);
+ assert.equal((await fetch(f.base+'/content/books')).status,200);assert.equal((await fetch(f.base+'/health')).status,200);
+ assert.ok((await(await fetch(root+'/robots.txt')).text()).includes('Disallow: /'));
+ for(const path of ['/testing-access','/testing-access/logout'])for(const method of ['GET','POST','HEAD']){const response=await fetch(f.base+path,{method});assert.equal(response.status,404);assert.equal(response.headers.get('set-cookie'),null);assert.equal(response.headers.get('location'),null);}
+ for(const path of ['/orders','/library','/articles/purchases','/admin/users','/admin/session']){const response=await fetch(f.base+path);assert.equal(response.status,401,path);assert.equal(response.headers.get('www-authenticate'),null);}
+ assert.equal((await fetch(f.base+'/admin/uploads/covers',{method:'POST',headers:{Origin:f.config.origin}})).status,401);
+ const response=await fetch(f.base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'reader@example.com',password})});assert.equal(response.status,403);
+ assert.equal((await f.api('/users/me',{method:'PATCH',actor:f.reader,body:{name:'Safe edit'},headers:{Origin:'https://evil.example'}})).status,403);
+ assert.equal((await f.api('/users/me',{method:'PATCH',actor:f.reader,csrf:false,body:{name:'No CSRF'}})).status,403);
+ assert.equal((await f.api('/admin/users',{actor:f.reader})).status,403);
+ const primary=await f.primary('owner');assert.equal(primary.status,202);assert.equal(primary.cookie,undefined);
+ const owner=await f.staff();assert.equal((await f.api('/admin/users',{actor:owner})).status,200);
+ const login=await f.primary('reader');assert.equal(login.status,200);assert.match(login.headers.get('set-cookie'),/HttpOnly/);assert.match(login.headers.get('set-cookie'),/Secure/);assert.match(login.headers.get('set-cookie'),/SameSite=Lax/);
+ for(const path of ['/media/private-books/hidden.pdf','/downloads/not-a-token'])assert.notEqual((await fetch(f.base+path)).status,200);
+ const status=await f.api('/payments/status');assert.deepEqual(status.data,{mode:'test',ready:true});
+});
+
+test('staging database isolation inspects real scoped MongoDB privileges before writes',async t=>{
+ const database='dr_manzar_testing',username='scope_'+randomUUID().replaceAll('-',''),secretPassword='isolated-database-fixture-password';
+ await client.db('admin').command({createUser:username,pwd:secretPassword,roles:[{role:'readWrite',db:database}]});
+ const scopedClient=new MongoClient(replica.getUri(),{auth:{username,password:secretPassword},authSource:'admin'});
+ t.after(async()=>{await scopedClient.close();await client.db(database).dropDatabase();await client.db('admin').command({dropUser:username});});
+ const isolated=await openDatabase({client:scopedClient,name:database,stagingDatabase:database});assert.equal(isolated.kind,'mongodb');
+ await client.db('admin').command({updateUser:username,roles:[{role:'readWriteAnyDatabase',db:'admin'}]});
+ const broadClient=new MongoClient(replica.getUri(),{auth:{username,password:secretPassword},authSource:'admin'});t.after(()=>broadClient.close());
+ await assert.rejects(openDatabase({client:broadClient,name:database,stagingDatabase:database}),/restricted/);
 });
 
 test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{

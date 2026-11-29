@@ -9,7 +9,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: DEPLOYMENT_MODE
-        value: private-testing
+        value: public-staging
       - key: MEDIA_STORAGE
         value: mongodb
       - key: MONGODB_URI
@@ -18,10 +18,10 @@ services:
         value: dr_manzar_testing
       - key: MFA_ENCRYPTION_KEY
         sync: false
-      - key: TEST_ACCESS_USER
-        sync: false
-      - key: TEST_ACCESS_PASSWORD
-        sync: false
+      - key: STAGING_MONGODB_DB
+        value: dr_manzar_testing
+      - key: APP_ORIGIN
+        value: https://dev.manzarulhaque.com
       - key: MAIL_MODE
         value: resend
       - key: MAIL_FROM

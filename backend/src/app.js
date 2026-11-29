@@ -31,6 +31,7 @@ const publicView=row=>{
   return{id:row.id,kind:row.kind,...data,digitalLanguages,locked,createdAt:row.created_at,updatedAt:row.updated_at};
 };
 export function createApp({db,config,sendMail,stripe=createStripeClient(config.stripeKey)}){
+  if(config.publicStaging&&config.privateTesting)throw new Error('Conflicting deployment modes.');
   if(db.kind!=='mongodb')throw new Error('The API requires the MongoDB data store.');
   const app=express();app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:{directives:{
     'style-src':["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
@@ -40,7 +41,15 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
   }}}));app.use(cors({origin:config.origin,credentials:true}));
   const audit=(actor,action,target)=>db.insert('audit',{id:randomUUID(),actor_id:actor,action,target_id:target,created_at:Date.now()});
   const limiter=(limit,windowMs=900000)=>rateLimit({windowMs,limit,standardHeaders:'draft-8',legacyHeaders:false,skip:()=>config.disableRateLimits===true});
+  if(config.publicStaging)app.use((req,res,next)=>{res.set({'X-Robots-Tag':'noindex, nofollow, noarchive','Cache-Control':'private, no-store'});next();});
   app.use(limiter(500));
+  if(config.publicStaging){
+    app.get('/robots.txt',(req,res)=>res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
+    app.use((req,res,next)=>{
+      if(req.path==='/api/v1/testing-access'||req.path.startsWith('/api/v1/testing-access/'))return res.status(404).json({error:{code:'NOT_FOUND',message:'Endpoint not found'}});
+      next();
+    });
+  }
   app.get('/healthz',async(req,res)=>{
     res.set('Cache-Control','no-store');
     try{await db.database.command({ping:1});res.status(200).send('ok');}
@@ -58,7 +67,7 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
       return res.status(503).json({status:'unavailable'});
     }
   });
-  if(config.privateTesting)app.use(testingAccess(config));
+  if(config.privateTesting && !config.publicStaging)app.use(testingAccess(config));
   const storage=config.mediaStorage || (config.mediaStorageMode==='mongodb'?createMediaStorage(db.database):undefined);
   const covers=createCoverHandlers({db,directory:config.coverDirectory,audit,storage}),narration=createAudioHandlers({db,config:{...config,mediaStorage:storage},audit});
   const privateBooks=createPrivateBookHandlers({db,directory:config.privateBookDirectory,audit,storage}),library=createLibrary({db,directory:config.privateBookDirectory,audit,storage});

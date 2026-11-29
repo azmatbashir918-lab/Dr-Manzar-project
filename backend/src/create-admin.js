@@ -26,7 +26,7 @@ if (!name || !email || !password) {
 }
 const data = signup.parse({ name, email, password, acceptTerms: true });
 let db;
-try { db = await openDatabase({uri:config.mongoUri,name:config.mongoDb}); }
+try { db = await openDatabase({uri:config.mongoUri,name:config.mongoDb,stagingDatabase:config.stagingDatabase}); }
 catch { console.error('MongoDB connection failed. Check backend/.env and Atlas access. No account was created.'); process.exit(1); }
 try {
   await db.insert('users',{id:randomUUID(),email:data.email,name:data.name,password_hash:await hashPassword(data.password),role:'owner',verified:1,suspended:0,language:'ur',profile:{},marketing:0,consent_at:null,terms_version:'1.1',created_at:Date.now()});

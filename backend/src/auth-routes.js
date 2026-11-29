@@ -11,7 +11,7 @@ export function installAuth(app,{db,config,sendMail,audit,limiter}){
   app.use(async(req,res,next)=>{
     req.requestId=randomUUID();res.set('X-Request-Id',req.requestId);
     if(['/api/v1/auth','/api/v1/users','/api/v1/admin'].some(path=>req.path.startsWith(path)))res.set('Cache-Control','private, no-store');
-    if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin&&req.headers.origin!==config.origin)throw fail(403,'Origin not allowed');
+    if(!['GET','HEAD','OPTIONS'].includes(req.method)&&(config.publicStaging||req.headers.origin)&&req.headers.origin!==config.origin)throw fail(403,'Origin not allowed');
     if(req.cookies[cookieName]){
       const session=await db.one('sessions',{token_hash:digest(req.cookies[cookieName]),expires_at:{$gt:Date.now()}});
       const user=session?await db.one('users',{id:session.user_id}):null;

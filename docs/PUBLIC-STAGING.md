@@ -1,0 +1,134 @@
+# Public staging review — develop
+
+Status: implemented locally for review; no commit, push, deployment, live environment edit, Atlas credential change or production-data access performed.
+
+## Modes
+
+| Mode | NODE_ENV | Tester gate | User/admin security |
+|---|---|---|---|
+| Local development | development | off | normal authentication/roles/CSRF |
+| private-testing | production | signed tester cookie required | normal authentication/roles/MFA/CSRF still required |
+| public-staging | production | disabled | normal authentication/roles/MFA/CSRF still required |
+| Actual production / unspecified hosted mode | production | startup blocked | release restrictions retained |
+
+Public staging serves public pages, published content, account registration and recovery without tester credentials. Every method under /api/v1/testing-access returns 404; no tester cookie is issued or consumed. Old tester cookies have no authority and expire naturally. No Basic Auth challenge or tester redirect occurs. Normal manzar_session cookies remain HttpOnly, Secure, SameSite=Lax and distinct from the former tester cookie.
+
+The public-staging frontend build removes the tester redirect branch. Private builds still support it only when the private server explicitly sends X-Testing-Access: required. No testing credentials or backend secrets enter browser bundles or storage.
+
+## Database safety and release gates
+
+- Explicit MONGODB_DB and STAGING_MONGODB_DB must match one approved name: dr_manzar_development, dr_manzar_staging or dr_manzar_testing. The default dr_manzar and production-like names are rejected.
+- Require an authenticated Atlas SRV URI with verified TLS. An explicit database in its URI must match the staging database. Disabling TLS verification is rejected.
+- Before application indexes or writes, connectionStatus(showPrivileges:true) must prove the authenticated database user has privileges confined to the selected database, with no wildcard/cluster/other-database resources or role/user-management privileges. Broad Atlas Admin/readWriteAnyDatabase credentials intentionally fail startup.
+- Use a dedicated Atlas database user with readWrite on that development database only. Prefer a separate development cluster. Keep production credentials out of this service entirely.
+- Database scope checks also run for owner-creation and the MongoDB diagnostic command. They never print credentials or raw connection strings.
+- Database name and privilege checks cannot determine whether someone manually copied production customer data into staging. Use synthetic/sanitized development data. No data migration or credential changes were performed.
+- Hosted staging requires HTTPS APP_ORIGIN, persistent MFA encryption key, Resend email, MongoDB media storage and a dedicated built frontend/dist static root. Cache/private media directories may not overlap that static root.
+
+MongoDB reference: https://www.mongodb.com/docs/manual/reference/command/connectionstatus/
+
+## Complete Render environment checklist
+
+Use the existing Render web service on develop with the repository-root Dockerfile. Do not set secret values in Git, Docker ARG, frontend variables or screenshots.
+
+| Variable | Required value / purpose |
+|---|---|
+| NODE_ENV | production |
+| DEPLOYMENT_MODE | public-staging |
+| APP_ORIGIN | https://dev.manzarulhaque.com (exact, no trailing slash) |
+| MONGODB_URI | Secret Atlas SRV URI for the dedicated development-only database user; optional URI database must match the selected database |
+| MONGODB_DB | Your existing approved development database; Blueprint default remains dr_manzar_testing |
+| STAGING_MONGODB_DB | Exactly the same approved value as MONGODB_DB; explicit safety confirmation |
+| MFA_ENCRYPTION_KEY | Persistent existing 64-hex-character secret; preserve it when preserving existing MFA accounts |
+| MEDIA_STORAGE | mongodb |
+| MAIL_MODE | resend |
+| RESEND_API_KEY | Secret, sending-capable Resend API key |
+| MAIL_FROM | Approved sender address on a domain verified in Resend; public mode rejects the resend.dev sandbox sender |
+| FRONTEND_DIRECTORY | /app/frontend/dist (already set in Dockerfile; required runtime setting) |
+| HOST | 0.0.0.0 (Dockerfile default) |
+| PORT | Render-provided port; server uses process.env.PORT, Docker fallback is 8000; do not hardcode a competing platform port |
+| FFMPEG_PATH | /usr/bin/ffmpeg (Dockerfile default) |
+
+For test checkout, also configure the following pair. With neither set, checkout remains unavailable; if a key is supplied in public-staging, a signing secret is mandatory:
+
+| Variable | Value / purpose |
+|---|---|
+| STRIPE_SECRET_KEY | Secret Stripe test/sandbox key or least-privilege test restricted key; live keys rejected |
+| STRIPE_WEBHOOK_SECRET | Secret signing key for the sandbox/test endpoint /api/v1/payments/webhook; signed live-mode events remain rejected |
+
+TEST_ACCESS_USER and TEST_ACCESS_PASSWORD are not required and are ignored by public-staging config. Remove them from this service after rollout if no private-mode rollback is needed; keep rollback values in a secure secret store. No application JWT secret is required: existing normal authentication uses opaque server-side sessions.
+
+Optional runtime cache-path overrides: COVER_DIRECTORY, AUDIO_DIRECTORY, AUDIO_WORK_DIRECTORY, PRIVATE_BOOK_DIRECTORY. Defaults remain beneath backend/data. Keep all outside frontend/dist; durable media is GridFS, not the disposable cache. SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD are not needed for Resend mode.
+
+Docker derives the PUBLIC VITE_DEPLOYMENT_MODE build flag from DEPLOYMENT_MODE. Do not add any secret ARG declarations. Render environment values only become build arguments where explicitly declared, so Docker declares only the mode and approved public contact/social fields.
+
+## Complete Vercel environment checklist
+
+| Variable | Value |
+|---|---|
+| VITE_DEPLOYMENT_MODE | public-staging for the deployment serving dev.manzarulhaque.com |
+
+No MongoDB, Stripe secret, webhook, Resend, MFA or tester credentials belong on Vercel or in VITE_* variables. There is no separate VITE_API_URL: requests stay same-origin at /api/v1 and proxy to Render.
+
+Optional PUBLIC build variables, supported on both frontend builds:
+- VITE_PUBLIC_CONTACT_EMAIL
+- VITE_PUBLIC_CONTACT_PHONE
+- VITE_PUBLIC_CONTACT_LOCATION
+- VITE_PUBLIC_FACEBOOK_URL
+- VITE_PUBLIC_INSTAGRAM_URL
+- VITE_PUBLIC_YOUTUBE_URL
+
+All are optional and intentionally visible to visitors. Only approved public information belongs in them. The current Vercel configuration proxies pages/assets/API to Render; the actual served React bundle comes from Render's Docker build, so set optional public information there too. Vercel's copy only affects its own build. Vercel manages its build NODE_ENV; no backend-only environment variables are needed there.
+
+Keep the existing frontend/vercel.json all-request proxy and Render's built frontend aligned to the same develop revision. Do not switch main, production domains or production database users. A custom staging domain may be a Vercel project Production alias; that does not authorize the backend's actual production mode. Set the variable in the Vercel environment(s) used by the staging alias.
+
+## Endpoint and exposure review
+
+| Surface | Public-staging behavior |
+|---|---|
+| Public pages/static frontend, published catalogues/details | guest access, no tester gate |
+| Drafts/revisions/admin management/uploads | normal verified staff session, roles, MFA policy and CSRF required |
+| User profile, orders, library, download links | normal authentication, ownership and CSRF required |
+| Paid article body/narration, private PDFs | previews only for guests; ownership/paid membership rules required for full content; private file IDs stripped from public content |
+| Public covers and explicitly public narration | intentionally public media; never upload confidential material to these fields, including draft media URLs |
+| Paid narration raw media URL | rejected; protected article access route required |
+| Payment webhooks | signature verified; only test-mode events accepted; browser Origin not required for signed server-to-server callbacks |
+| /api/v1/health and /healthz | public Render monitoring; minimal status; no secret/config exposure |
+| /api/v1/testing-access and descendants | 404 for every method, no login UI, cookie or redirect |
+| Search indexing | X-Robots-Tag: noindex, nofollow, noarchive and robots.txt Disallow: / |
+
+Static hosting is confined to frontend/dist; dotfiles are denied, no upload/private-storage directory is mounted. Input/file validation, decoded media processing, paid content snapshots, refund revocation, role enforcement, rate limits and generic error responses remain. Public-staging state-changing application requests require the exact Origin; missing/null/untrusted origins are rejected. Signed Stripe callbacks retain their separate verification boundary.
+
+## Security risks and required live verification
+
+Public staging is intentionally accessible to anyone. Noindex is a search instruction, not access control. Use only approved public literary material and synthetic/sanitized account data. Do not advertise staging as production or request real card payments.
+
+Anonymous signups and enquiries can consume email/database/CPU quotas. Existing rate limits and OTP cooldowns remain enabled in real configuration. Forwarded IP headers are not blindly trusted; proxy users can share an IP-based rate limit. Monitor abuse, quotas, logs, storage growth and error rates during public testing.
+
+Before enabling the mode, confirm a scoped Atlas user, verified Resend sender, real email delivery to a second recipient, Stripe test webhook delivery, backup/restore and monitoring. Resend sandbox senders only deliver to the permitted testing recipient: https://resend.com/docs/api-reference/errors . Test keys must stay server-side and live webhooks are never a fulfillment source for this deployment.
+
+The no-index header and robots rules cannot remove pages that may already be indexed; request removal separately if necessary. Real external-service availability, email delivery and live CDN behavior cannot be established by isolated tests.
+
+## Rollout after review only
+
+1. Review the diff and test results on develop. No changes to main.
+2. Prepare the approved development database and least-privilege user; do not copy real production customer data. Keep the persistent MFA key for existing MFA records.
+3. Apply the Render checklist, changing DEPLOYMENT_MODE and setting the explicit database/origin controls. The Blueprint preserves its existing dr_manzar_testing database default to avoid an accidental database switch. Keep both database variables on the existing approved development database. A manually-created service will not inherit render.yaml values automatically unless linked to its Blueprint.
+4. Rebuild Render's Docker image with the public mode, and rebuild the Vercel deployment with the public build flag. No secret is passed as a frontend build argument.
+5. As a fresh guest, confirm pages/catalogues work, tester routes are 404, no testing cookies/challenges exist, noindex headers are present, and health is 200.
+6. Verify signup/OTP/login/reset, reader-only orders, staff MFA/permissions, private downloads and Stripe test purchase/refund. Verify 503 health on controlled dependency failure in an isolated environment, never by stopping a shared/live database.
+7. For a rollback to private-testing, restore its tester credentials and rebuild the frontend mode as private-testing; retain all normal application security.
+
+No infrastructure changes have been made by this implementation. Actual activation remains pending review and approved rollout.
+
+## Final local validation
+
+- Backend/security suite: 80/80 passed, including public/private mode separation, real MongoDB scoped-user versus broad-user privilege checks, exact-origin/CSRF rules, registration/OTP/recovery, MFA/roles, paid-content/private-file ownership, signed test payments/refunds and health failure handling.
+- Frontend unit suite: 39/39 passed, including Vite's actual public build-mode environment handling and suppression of tester redirects.
+- Complete browser/accessibility suite: 46/46 passed. Public-staging tests exercised the built React app through a Host-rewriting proxy with a disposable MongoDB replica set and mocked email delivery; guest access, OTP registration, secure login, reader/admin boundary, logout and reset passed. Existing private-testing proxy regression also passed.
+- Public-staging production frontend build passed; compiled bundle inspection found no /api/v1/testing-access redirect target. Syntax and git diff --check passed.
+- Docker CLI is not available locally, so an actual Docker image build was not executed. Render's Dockerfile change is limited to non-secret public build arguments; verify its image build during the reviewed rollout.
+- Windows MongoDB test cleanup used the harness's fallback forced shutdown; the test process exited successfully with zero failures.
+- External live Atlas scoping, verified Resend domain/delivery, Stripe sandbox webhook configuration and CDN behavior still require operator verification. No live environment variables, credentials, DNS, accounts or data were changed.
+
+Use https://dev.manzarulhaque.com for interactive staging tests. The Render URL is the API/monitoring origin; visiting backend-hosted pages directly does not add a second allowed Origin for state-changing user requests.
