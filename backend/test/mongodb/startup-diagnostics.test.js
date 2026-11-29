@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {startupStep,startupFailure,startupFault} from '../../src/startup-diagnostics.js';
+import {startupStep,startupFailure,startupFault,attachDatabaseIdentity} from '../../src/startup-diagnostics.js';
 import {startServer} from '../../src/server.js';
 
 test('startup diagnostics never serialize raw provider messages, secrets, stack traces, causes or duplicate records',async()=>{
@@ -41,4 +41,12 @@ test('actual Node entrypoint reports a structured configuration failure without 
  assert.equal(records.at(-1).event,'startup_failed');assert.equal(records.at(-1).step,'configuration');assert.equal(records.at(-1).errorCode,'CONFIG_INVALID');
  assert.doesNotMatch(result.stdout,/API startup failed|mongodb\+srv:\/\//);
  assert.doesNotMatch(result.stderr,/at startServer|at loadConfig/);
+});
+
+
+test('identity diagnostics cannot serialize injected secrets or arbitrary role and target fields',()=>{
+ const secret='identity-secret-fixture';
+ const diagnostic={userMatchesConnectionString:secret,configuredUserTag:secret,configuredTargetTag:secret,roles:[{name:secret,tag:secret,scope:secret,databaseTag:secret,password:secret}],authenticatedUserTags:[secret],serverTags:[secret],connectionString:secret};
+ const output=startupFailure(attachDatabaseIdentity(startupFault('Fixed diagnostic'),diagnostic));
+ assert.ok(!JSON.stringify(output).includes(secret));assert.equal(output.databaseIdentity.userMatchesConnectionString,null);assert.equal(output.databaseIdentity.roles[0].name,'custom_or_unknown');
 });

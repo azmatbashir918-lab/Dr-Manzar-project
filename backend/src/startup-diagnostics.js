@@ -3,6 +3,31 @@
 const details = new WeakMap();
 const messages = new WeakMap();
 const scopeDiagnostics = new WeakMap();
+const identityDiagnostics = new WeakMap();
+export const DATABASE_ROLES = new Set(['atlasAdmin','readWriteAnyDatabase','dbAdminAnyDatabase','readAnyDatabase','userAdminAnyDatabase','readWrite','read','dbOwner','root','clusterAdmin','backup','restore','clusterMonitor','enableSharding','dbAdmin','userAdmin']);
+const tag = value => typeof value === 'string' && /^[a-f0-9]{16}$/.test(value) ? value : null;
+const match = value => value === true ? true : value === false ? false : null;
+export function safeDatabaseIdentity(value = {}) {
+  return {
+    userMatchesConnectionString:match(value.userMatchesConnectionString),
+    userMatchesDriver:match(value.userMatchesDriver),
+    driverMatchesConnectionString:match(value.driverMatchesConnectionString),
+    configuredUserTag:tag(value.configuredUserTag),driverUserTag:tag(value.driverUserTag),
+    authenticatedUserTags:(Array.isArray(value.authenticatedUserTags)?value.authenticatedUserTags:[]).slice(0,4).map(tag).filter(Boolean),
+    assignedRoleCount:count(value.assignedRoleCount),
+    roles:(Array.isArray(value.roles)?value.roles:[]).slice(0,20).map(role=>({
+      name:DATABASE_ROLES.has(role.name)?role.name:'custom_or_unknown',tag:tag(role.tag),
+      scope:['configured_database','authentication_database','other_database'].includes(role.scope)?role.scope:'other_database',databaseTag:tag(role.databaseTag),
+    })),
+    configuredDatabaseTag:tag(value.configuredDatabaseTag),selectedDatabaseTag:tag(value.selectedDatabaseTag),
+    databaseMatchesConfigured:match(value.databaseMatchesConfigured),
+    configuredTargetTag:tag(value.configuredTargetTag),driverTargetTag:tag(value.driverTargetTag),targetMatchesConfigured:match(value.targetMatchesConfigured),
+    authenticationSourceTag:tag(value.authenticationSourceTag),replicaSetTag:tag(value.replicaSetTag),
+    serverTags:(Array.isArray(value.serverTags)?value.serverTags:[]).slice(0,5).map(tag).filter(Boolean),
+  };
+}
+export function attachDatabaseIdentity(error, identity) {identityDiagnostics.set(error,safeDatabaseIdentity(identity));return error;}
+
 export const SCOPE_ACTIONS = new Set(('find insert update remove createCollection createIndex dropIndex collMod dropCollection listCollections listIndexes listSearchIndexes createSearchIndexes dropSearchIndex updateSearchIndex changeStream convertToCapped emptycapped killCursors planCacheRead collStats dbStats dbHash bypassDocumentValidation listSessions listOwnSessions getParameter useUUID listDatabases inprog killop enableProfiler bypassDefaultMaxTimeMS changeOwnPassword changeOwnCustomData grantRole revokeRole createUser updateUser dropUser createRole updateRole dropRole').split(' '));
 const scopeReasons = new Set(['no_authenticated_users','privileges_not_returned','empty_privileges','database_mismatch','wildcard_database','missing_database','cluster_resource','any_resource','administrative_actions','invalid_actions']);
 const resourceKinds = new Set(['configured_database','other_database','all_databases','cluster','any_resource','missing_database']);
@@ -65,5 +90,5 @@ export function startupFailure(error) {
   const cause = error?.cause;
   const causeType = types.has(cause?.name) ? cause.name : undefined;
   const causeCode = Number.isInteger(cause?.code) ? cause.code : codes.has(cause?.code) ? cause.code : undefined;
-  return {event:'startup_failed',step,errorType:type,errorCode:code,message,...(causeType?{causeType}:{}),...(causeCode!==undefined?{causeCode}:{}),...(scopeDiagnostics.has(error)?{databaseScope:scopeDiagnostics.get(error)}:{})};
+  return {event:'startup_failed',step,errorType:type,errorCode:code,message,...(causeType?{causeType}:{}),...(causeCode!==undefined?{causeCode}:{}),...(scopeDiagnostics.has(error)?{databaseScope:scopeDiagnostics.get(error)}:{}),...(identityDiagnostics.has(error)?{databaseIdentity:identityDiagnostics.get(error)}:{})};
 }

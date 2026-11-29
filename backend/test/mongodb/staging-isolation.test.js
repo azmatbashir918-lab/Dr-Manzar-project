@@ -1,6 +1,6 @@
 ﻿import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {openDatabase,assertStagingDatabase,inspectStagingPrivileges} from '../../src/db.js';
+import {openDatabase,assertStagingDatabase,inspectStagingPrivileges,inspectStagingIdentity} from '../../src/db.js';
 import {startupFailure,attachScopeDiagnostics,startupFault} from '../../src/startup-diagnostics.js';
 const name='existing_client_database';
 const info=privileges=>({authenticatedUsers:[{user:'fixture',db:'admin'}],authenticatedUserPrivileges:privileges});
@@ -53,4 +53,25 @@ test('scope diagnostic attachment logs only allowlisted labels, counts and bound
  rejectedPrivileges:Array.from({length:60},()=>({index:0,resourceKind:sensitive,collectionKind:sensitive,databaseMatchesConfigured:false,failedConditions:[sensitive,'cluster_resource'],actions:[sensitive,'find'],unrecognizedActionCount:1,rawResource:{db:sensitive}})),password:sensitive};
  const failure=startupFailure(attachScopeDiagnostics(startupFault('Fixed diagnostic','DB_SCOPE_VIOLATION'),diagnostic));
  assert.equal(failure.databaseScope.rejectedPrivileges.length,50);assert.ok(!JSON.stringify(failure).includes(sensitive));assert.deepEqual(failure.databaseScope.failedConditions,['wildcard_database']);
+});
+
+
+test('identity diagnostics compare the decoded URI user, driver, selected database and seed without exposing names',()=>{
+ const secret='never-log-this-secret',username='person@example.com',target='private-target.example.mongodb.net',databaseName='private-database';
+ const uri=`mongodb+srv://person%40example.com:${secret}@${target}/?authSource=admin`;
+ const client={options:{srvHost:target,credentials:{username,source:'admin'}}},database={databaseName};
+ const auth={authenticatedUsers:[{user:username,db:'admin'}],authenticatedUserRoles:[{role:'readWrite',db:databaseName},{role:secret,db:'admin'}]};
+ const identity=inspectStagingIdentity(auth,{uri,client,database,name:databaseName,hello:{setName:'private-replica',me:'private-node.example:27017'}});
+ for(const field of ['userMatchesConnectionString','userMatchesDriver','driverMatchesConnectionString','databaseMatchesConfigured','targetMatchesConfigured'])assert.equal(identity[field],true);
+ assert.equal(identity.roles[0].name,'readWrite');assert.equal(identity.roles[0].scope,'configured_database');assert.equal(identity.roles[1].name,'custom_or_unknown');
+ const json=JSON.stringify(identity);for(const value of [secret,username,target,databaseName,uri,'private-replica','private-node'])assert.ok(!json.includes(value));
+ const mismatch=inspectStagingIdentity({...auth,authenticatedUsers:[{user:'unexpected-account',db:'admin'}]}, {uri,client:{options:{srvHost:'different-target.example',credentials:{username:'different-account'}}},database:{databaseName:'other-db'},name:databaseName});
+ for(const field of ['userMatchesConnectionString','userMatchesDriver','driverMatchesConnectionString','databaseMatchesConfigured','targetMatchesConfigured'])assert.equal(mismatch[field],false);
+ const standard=inspectStagingIdentity(auth,{uri:'mongodb://person%40example.com:fixture@localhost',client:{options:{hosts:[{toString:()=> 'localhost:27017'}]}}});assert.equal(standard.targetMatchesConfigured,true);
+});
+
+test('optional target introspection failure cannot authorize unsafe privileges or block valid scoped startup',async()=>{
+ const records=[];const database={databaseName:name,command:async command=>{if(command.connectionStatus)return{authInfo:info([scoped])};throw Error('hello diagnostic unavailable');}};
+ await assertStagingDatabase(database,name,{report:r=>records.push(r)});assert.equal(records[0].event,'database_identity');assert.deepEqual(records[0].serverTags,[]);
+ await assert.rejects(assertStagingDatabase({...database,command:async command=>{if(command.connectionStatus)return{authInfo:info([{resource:{db:'',collection:''},actions:['find','insert']}])};throw Error('unavailable');}},name,{report:r=>records.push(r)}),{code:'DB_SCOPE_VIOLATION'});
 });

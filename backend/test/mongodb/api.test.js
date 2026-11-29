@@ -998,6 +998,7 @@ test('Render API-only public staging starts without any frontend build and prese
   const records=[];running=await startServer({...config,mongoUri:uri.href},record=>records.push(record));
   for(const step of ['configuration','mongodb_connect','mongodb_scope','mongodb_topology','mongodb_indexes','mailer','application','http_listen'])assert.ok(records.some(r=>r.step===step&&r.status==='completed'));
   assert.equal(records.at(-1).event,'startup_ready');
+  const identity=records.find(r=>r.event==='database_identity');assert.equal(identity.userMatchesConnectionString,true);assert.equal(identity.userMatchesDriver,true);assert.equal(identity.databaseMatchesConfigured,true);assert.equal(identity.targetMatchesConfigured,true);assert.ok(identity.roles.some(r=>r.name==='readWrite'&&r.scope==='configured_database'));assert.ok(identity.serverTags.length>0);
   assert.ok(['0.0.0.0','::'].includes(running.server.address().address));
   const base=`http://127.0.0.1:${running.server.address().port}`;
   const health=await fetch(base+'/api/v1/health');assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok'});assert.equal((await fetch(base+'/healthz')).status,200);
@@ -1025,6 +1026,7 @@ test('complete startup reports real scoped-permission and duplicate-index failur
   let records=[];await assert.rejects(startServer(config,r=>records.push(r)),{code:'DB_SCOPE_VIOLATION'});
   const rejected=records.at(-1);assert.equal(rejected.event,'startup_failed');assert.equal(rejected.step,'mongodb_scope');assert.equal(rejected.errorCode,'DB_SCOPE_VIOLATION');assert.ok(rejected.databaseScope.rejectedPrivilegeCount>0);assert.ok(rejected.databaseScope.rejectedPrivileges.some(p=>p.failedConditions.includes('wildcard_database')));
   assert.equal(records.some(r=>r.step==='mongodb_indexes'),false);
+  assert.equal(rejected.databaseIdentity.userMatchesConnectionString,true);assert.ok(rejected.databaseIdentity.roles.some(r=>r.name==='readWriteAnyDatabase'));
   await client.db('admin').command({updateUser:user,roles:[{role:'readWrite',db:name}]});
   await client.db(name).collection('users').insertMany([{id:'duplicate-fixture',email:'one@example.com'},{id:'duplicate-fixture',email:'two@example.com'}]);
   records=[];await assert.rejects(startServer(config,r=>records.push(r)),{code:11000});

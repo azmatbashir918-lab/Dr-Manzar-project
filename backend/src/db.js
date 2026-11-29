@@ -1,4 +1,5 @@
-import { startupFault, startupStep, attachScopeDiagnostics, SCOPE_ACTIONS } from './startup-diagnostics.js';
+import { createHash } from 'node:crypto';
+import { startupFault, startupStep, attachScopeDiagnostics, SCOPE_ACTIONS, DATABASE_ROLES, safeDatabaseIdentity, attachDatabaseIdentity } from './startup-diagnostics.js';
 import { MongoClient } from 'mongodb';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -66,12 +67,38 @@ export function inspectStagingPrivileges(info,name){
   return {authenticatedUserCount:Array.isArray(info?.authenticatedUsers)?info.authenticatedUsers.length:0,
     privilegeCount:privileges.length,failedConditions:[...new Set([...failedConditions,...rejectedPrivileges.flatMap(p=>p.failedConditions)])],rejectedPrivilegeCount:rejectedPrivileges.length,rejectedPrivileges};
 }
-export async function assertStagingDatabase(database,name){
+const fingerprint=value=>typeof value==='string'&&value.length?createHash('sha256').update(value).digest('hex').slice(0,16):null;
+export function inspectStagingIdentity(info,{uri,client,database,name,hello}={}){
+  let configuredUser,configuredTarget;
+  try{const parsed=new URL(uri);configuredUser=decodeURIComponent(parsed.username);configuredTarget=parsed.hostname.toLowerCase();}catch{/* Diagnostics must not impose new URI formats. */}
+  const options=client?.options,driverUser=options?.credentials?.username;
+  const driverTarget=options?.srvHost?.toLowerCase()||options?.hosts?.map(host=>host.toString().toLowerCase()).sort().join(',');
+  // Standard single-host URIs include the port in the driver's seed; normalize it identically.
+  try{const parsed=new URL(uri);if(parsed.protocol==='mongodb:')configuredTarget=parsed.hostname.toLowerCase()+':'+(parsed.port||'27017');}catch{}
+  const users=Array.isArray(info?.authenticatedUsers)?info.authenticatedUsers:[],roles=Array.isArray(info?.authenticatedUserRoles)?info.authenticatedUserRoles:[];
+  const onlyUser=users.length===1?users[0]?.user:undefined;
+  const compare=(a,b)=>typeof a==='string'&&typeof b==='string'?a===b:null;
+  return safeDatabaseIdentity({
+    userMatchesConnectionString:compare(onlyUser,configuredUser),userMatchesDriver:compare(onlyUser,driverUser),driverMatchesConnectionString:compare(driverUser,configuredUser),
+    configuredUserTag:fingerprint(configuredUser),driverUserTag:fingerprint(driverUser),authenticatedUserTags:users.map(user=>fingerprint(user?.user)),
+    assignedRoleCount:roles.length,roles:roles.map(role=>({name:DATABASE_ROLES.has(role?.role)?role.role:'custom_or_unknown',tag:fingerprint(role?.role),scope:role?.db===name?'configured_database':role?.db==='admin'?'authentication_database':'other_database',databaseTag:fingerprint(role?.db)})),
+    configuredDatabaseTag:fingerprint(name),selectedDatabaseTag:fingerprint(database?.databaseName),databaseMatchesConfigured:compare(database?.databaseName,name),
+    configuredTargetTag:fingerprint(configuredTarget),driverTargetTag:fingerprint(driverTarget),targetMatchesConfigured:compare(driverTarget,configuredTarget),
+    authenticationSourceTag:fingerprint(options?.credentials?.source),replicaSetTag:fingerprint(hello?.setName),serverTags:[hello?.me,...(Array.isArray(hello?.hosts)?hello.hosts:[])].map(fingerprint).filter(Boolean),
+  });
+}
+export async function assertStagingDatabase(database,name,context={}){
   if(!name || /[\/\\. "$*<>:|?\x00]/.test(name))throw new Error('A valid configured database name is required.');
   const result=await database.command({connectionStatus:1,showPrivileges:true});
   const diagnostic=inspectStagingPrivileges(result.authInfo,name);
-  if(diagnostic.failedConditions.length||diagnostic.rejectedPrivilegeCount)throw attachScopeDiagnostics(
-    startupFault('Staging requires database privileges confined to the configured development database, without cross-database or user/role-management privileges.','DB_SCOPE_VIOLATION'),diagnostic);
+  let hello;
+  // Optional, read-only target evidence. It neither authorizes a privilege nor affects
+  // the scope decision, and its failure never adds a startup requirement.
+  if(context.report)try{hello=await database.command({hello:1},{timeoutMS:2000});}catch{}
+  const identity=inspectStagingIdentity(result.authInfo,{...context,database,name,hello});
+  context.report?.({event:'database_identity',...identity});
+  if(diagnostic.failedConditions.length||diagnostic.rejectedPrivilegeCount)throw attachDatabaseIdentity(attachScopeDiagnostics(
+    startupFault('Staging requires database privileges confined to the configured development database, without cross-database or user/role-management privileges.','DB_SCOPE_VIOLATION'),diagnostic),identity);
 }
 
 export async function openDatabase({uri,name,client:suppliedClient,enforceDatabaseScope=false,onStartup}={}) {
@@ -81,7 +108,7 @@ export async function openDatabase({uri,name,client:suppliedClient,enforceDataba
   try {
     await startupStep('mongodb_connect',()=>client.connect(),onStartup);
     const database=client.db(name);
-    if(enforceDatabaseScope)await startupStep('mongodb_scope',()=>assertStagingDatabase(database,name),onStartup);
+    if(enforceDatabaseScope)await startupStep('mongodb_scope',()=>assertStagingDatabase(database,name,{uri,client,report:onStartup}),onStartup);
     await startupStep('mongodb_topology',async()=>{
       const hello=await database.command({hello:1});
       if (!hello.setName && hello.msg!=='isdbgrid') throw startupFault('MongoDB must be a replica set or sharded cluster for atomic payments and authentication.','DB_TOPOLOGY_UNSUPPORTED');
