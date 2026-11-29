@@ -14,6 +14,8 @@ import sharp from 'sharp';
 import ffmpeg from 'ffmpeg-static';
 import Stripe from 'stripe';
 import {openDatabase} from '../../src/db.js';
+import {loadConfig} from '../../src/config.js';
+import {startServer} from '../../src/server.js';
 
 import {createApp} from '../../src/app.js';
 import {hashPassword,digest,token} from '../../src/security.js';
@@ -978,4 +980,33 @@ test('membership foundation preserves purchased editions after expiry and falls 
  await f.db.update('memberships',{user_id:f.reader.user.id},{$set:membershipRecord(f.reader.user.id)});assert.equal(await f.webhook(f.refund(checkout.data.orderId)),200);
  read=await f.api(`/articles/${item.id}/read`,{actor:f.reader});assert.equal(read.data.item.accessSource,'membership');assert.equal(read.data.item.translations.en.body,'Updated member edition');assert.equal(read.data.item.purchased,false);
  await f.db.update('memberships',{user_id:f.reader.user.id},{$set:{revoked_at:Date.now()}});assert.equal((await f.api(`/articles/${item.id}/read`,{actor:f.reader})).status,403);
+});
+
+
+test('Render API-only public staging starts without any frontend build and preserves proxy origin and authentication controls',async t=>{
+ const previous=process.env,work=process.cwd(),root=await mkdtemp(join(tmpdir(),'manzar-api-startup-'));
+ const name='api_only_'+randomUUID().replaceAll('-',''),username='api_'+randomUUID().replaceAll('-',''),pwd='disposable-startup-fixture';
+ let running;
+ await client.db('admin').command({createUser:username,pwd,roles:[{role:'readWrite',db:name}]});
+ try{
+  process.chdir(root);
+  process.env={NODE_ENV:'production',DEPLOYMENT_MODE:'public-staging',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/',MONGODB_DB:name,APP_ORIGIN:'https://dev.manzarulhaque.com',MFA_ENCRYPTION_KEY:'a'.repeat(64),MEDIA_STORAGE:'mongodb',MAIL_MODE:'resend',MAIL_FROM:'author@example.com',RESEND_API_KEY:'fixture',PORT:'0'};
+  const config=loadConfig();assert.equal(config.frontendDirectory,undefined);assert.equal(config.enforceDatabaseScope,true);
+  assert.deepEqual(await readdir(root),[]);
+  // Only the network destination changes to a disposable local replica. Startup and scoped permissions are real.
+  const uri=new URL(replica.getUri());uri.username=username;uri.password=pwd;uri.searchParams.set('authSource','admin');
+  running=await startServer({...config,mongoUri:uri.href});
+  assert.ok(['0.0.0.0','::'].includes(running.server.address().address));
+  const base=`http://127.0.0.1:${running.server.address().port}`;
+  const health=await fetch(base+'/api/v1/health');assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok'});assert.equal((await fetch(base+'/healthz')).status,200);
+  for(const path of ['/','/en','/assets/missing.js','/.env','/api/v1/testing-access'])assert.equal((await fetch(base+path)).status,404);
+  for(const path of ['/api/v1/orders','/api/v1/admin/users']){const response=await fetch(base+path);assert.equal(response.status,401);assert.equal(response.headers.get('www-authenticate'),null);}
+  assert.equal((await fetch(base+'/api/v1/content/books',{headers:{Origin:config.origin,'X-Forwarded-Host':'dev.manzarulhaque.com'}})).status,200);
+  for(const origin of [undefined,'https://attacker.example']){const response=await fetch(base+'/api/v1/auth/register',{method:'POST',headers:{'Content-Type':'application/json',...(origin?{Origin:origin}:{}),'X-Forwarded-Host':'dev.manzarulhaque.com'},body:'{}'});assert.equal(response.status,403);}
+ }finally{
+  process.env=previous;process.chdir(work);
+  if(running){running.server.closeAllConnections();await new Promise(r=>running.server.close(r));await running.db.close();}
+  await client.db(name).dropDatabase();await client.db('admin').command({dropUser:username});
+  const delta=relative(resolve(tmpdir()),resolve(root));if(!delta.startsWith('manzar-api-startup-'))throw Error('Unsafe cleanup');await rm(root,{recursive:true,force:true});
+ }
 });

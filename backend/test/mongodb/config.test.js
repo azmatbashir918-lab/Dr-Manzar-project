@@ -21,10 +21,13 @@ test('private Render config requires HTTPS, durable media, stable MFA key and HT
 
 test('public staging requires isolated Atlas database, explicit HTTPS origin and secure hosted services without tester credentials',()=>{
  const previous=process.env;
- const valid={NODE_ENV:'production',DEPLOYMENT_MODE:'public-staging',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/dr_manzar_staging',MONGODB_DB:'existing_client_database',APP_ORIGIN:'https://dev.example.com',MFA_ENCRYPTION_KEY:'b'.repeat(64),MAIL_MODE:'resend',RESEND_API_KEY:'fixture',MAIL_FROM:'author@example.com',MEDIA_STORAGE:'mongodb',FRONTEND_DIRECTORY:'../frontend/dist'};
+ const valid={NODE_ENV:'production',DEPLOYMENT_MODE:'public-staging',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/dr_manzar_staging',MONGODB_DB:'existing_client_database',APP_ORIGIN:'https://dev.example.com',MFA_ENCRYPTION_KEY:'b'.repeat(64),MAIL_MODE:'resend',RESEND_API_KEY:'fixture',MAIL_FROM:'author@example.com',MEDIA_STORAGE:'mongodb'};
  try{
-  process.env={...valid};const c=loadConfig();assert.equal(c.publicStaging,true);assert.equal(c.privateTesting,false);assert.equal(c.production,true);assert.equal(c.testAccessUser,'');assert.equal(c.enforceDatabaseScope,true);assert.equal(c.mongoDb,valid.MONGODB_DB);
-  for(const [key,value] of Object.entries({NODE_ENV:'development',APP_ORIGIN:'',MONGODB_DB:'',MONGODB_URI:'invalid',MEDIA_STORAGE:'local',MAIL_MODE:'file',MAIL_FROM:'onboarding@resend.dev',MFA_ENCRYPTION_KEY:'',FRONTEND_DIRECTORY:'../backend',PRIVATE_BOOK_DIRECTORY:'../frontend/dist/private-books',STRIPE_SECRET_KEY:'sk_live_fixture'})){
+  process.env={...valid};const c=loadConfig();assert.equal(c.publicStaging,true);assert.equal(c.privateTesting,false);assert.equal(c.production,true);assert.equal(c.testAccessUser,'');assert.equal(c.enforceDatabaseScope,true);assert.equal(c.mongoDb,valid.MONGODB_DB);assert.equal(c.frontendDirectory,undefined);
+  for(const overrides of [{FRONTEND_DIRECTORY:'../backend'},{FRONTEND_DIRECTORY:'../frontend/dist',PRIVATE_BOOK_DIRECTORY:'../frontend/dist/private-books'}]){process.env={...valid,...overrides};assert.throws(()=>loadConfig());}
+  process.env={...valid,FRONTEND_DIRECTORY:'../frontend/dist'};assert.ok(loadConfig().frontendDirectory.endsWith('dist'));
+  process.env={...valid,FRONTEND_DIRECTORY:''};assert.equal(loadConfig().frontendDirectory,undefined);
+  for(const [key,value] of Object.entries({NODE_ENV:'development',APP_ORIGIN:'',MONGODB_DB:'',MONGODB_URI:'invalid',MEDIA_STORAGE:'local',MAIL_MODE:'file',MAIL_FROM:'onboarding@resend.dev',MFA_ENCRYPTION_KEY:'',STRIPE_SECRET_KEY:'sk_live_fixture'})){
    process.env={...valid,[key]:value};assert.throws(()=>loadConfig(),undefined,`${key} fails closed`);
   }
   for(const uri of [valid.MONGODB_URI+'?TLS=false',valid.MONGODB_URI+'?tlsInsecure=true',valid.MONGODB_URI+'?tlsAllowInvalidCertificates=TRUE',valid.MONGODB_URI.replace('mongodb+srv:','mongodb:')]){process.env={...valid,MONGODB_URI:uri};assert.throws(()=>loadConfig());}

@@ -4,7 +4,7 @@ Node.js 24+, Express 5 and the official MongoDB driver. **MongoDB is the only ap
 
 ## Temporary Render hosting
 
-See [DEPLOY-RENDER.md](../DEPLOY-RENDER.md) and the root `render.yaml` / `Dockerfile` for the **Free**, password-protected testing deployment. One HTTPS origin serves React and the API. Private testing explicitly requires secure cookies, a stable MFA key, GridFS and Resend HTTPS email; SMTP is not used on Render Free. `/healthz` is a minimal unauthenticated database-readiness check. The rest of the site requires testing credentials, except the Stripe endpoint which independently verifies signed webhooks. This testing profile does not enable a general production release. No cloud resource is created by these local files.
+See [PUBLIC-STAGING.md](../docs/PUBLIC-STAGING.md) for the existing split development deployment: Vercel serves React and proxies /api/* to the Render API. Render needs no frontend build or FRONTEND_DIRECTORY. NODE_ENV=production and DEPLOYMENT_MODE=public-staging permit public testing while preserving account authentication, admin MFA, CSRF, rate limits, scoped Atlas access, GridFS and Resend. General production release remains blocked. Private-testing mode remains available separately. No cloud resource is created by these local files.
 
 ## Run
 
@@ -275,7 +275,7 @@ React routes `/en/library` and `/ur/library`, the account panel and paid order p
 
 ## Explicit remaining SRS work
 
-This is a working development implementation, **not a production-ready completion of the SRS**. General production startup intentionally fails closed; only the explicitly configured password-protected private-testing profile is allowed for temporary review. A connected local React frontend is available at `http://localhost:5173`; see `../frontend/README.md` for startup and visual testing. The backend API contracts remain independently tested.
+This is a working development implementation, **not a production-ready completion of the SRS**. General production startup intentionally fails closed; the explicit public-staging or password-protected private-testing profile is required for hosted review. A connected local React frontend is available at `http://localhost:5173`; see `../frontend/README.md` for startup and visual testing. The backend API contracts remain independently tested.
 
 - Authenticator replacement/recovery-code regeneration; primary-login account-level/distributed throttling; stronger operational monitoring. Initial admin MFA and single-use recovery sign-in are implemented.
 - Production PDF malware scanning/content disarm and storage-provider adapters. Private PDF storage, confirmed-payment entitlements, expiring customer download links, library, public covers and English/Urdu narration are implemented.

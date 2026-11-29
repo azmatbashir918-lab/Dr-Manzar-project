@@ -27,10 +27,13 @@ export function loadConfig() {
     let parsed;try{parsed=new URL(mongoUri);}catch{throw new Error('Invalid staging database configuration.');}
     if(parsed.protocol!=='mongodb+srv:' || !parsed.hostname.endsWith('.mongodb.net') || !parsed.username || !parsed.password)throw new Error('Public staging requires scoped Atlas credentials and an unambiguous staging database URI.');
     if([...parsed.searchParams].some(([key,value])=>{key=key.toLowerCase();value=value.toLowerCase();return (['tls','ssl'].includes(key)&&value==='false')||(['tlsinsecure','tlsallowinvalidcertificates','tlsallowinvalidhostnames'].includes(key)&&value==='true');}))throw new Error('Staging requires verified TLS for Atlas.');
-    if(!process.env.FRONTEND_DIRECTORY || resolve(process.env.FRONTEND_DIRECTORY)!==resolve('../frontend/dist'))throw new Error('Public staging must serve only the built frontend/dist directory.');
-    const frontend=resolve(process.env.FRONTEND_DIRECTORY),inside=(a,b)=>{const delta=relative(a,b);return !delta || (!delta.startsWith('..')&&!isAbsolute(delta));};
-    for(const directory of [process.env.PRIVATE_BOOK_DIRECTORY||'data/private-books',process.env.AUDIO_DIRECTORY||'data/narration',process.env.AUDIO_WORK_DIRECTORY||'data/narration-work',process.env.COVER_DIRECTORY||'data/covers']){
-      const data=resolve(directory);if(inside(frontend,data)||inside(data,frontend))throw new Error('Staging media and private files must be outside the static frontend directory.');
+    // API-only Render deployments do not serve a frontend. Guard optional static hosting.
+    if(process.env.FRONTEND_DIRECTORY){
+      if(resolve(process.env.FRONTEND_DIRECTORY)!==resolve('../frontend/dist'))throw new Error('Optional static hosting must serve only the built frontend/dist directory.');
+      const frontend=resolve(process.env.FRONTEND_DIRECTORY),inside=(a,b)=>{const delta=relative(a,b);return !delta || (!delta.startsWith('..')&&!isAbsolute(delta));};
+      for(const directory of [process.env.PRIVATE_BOOK_DIRECTORY||'data/private-books',process.env.AUDIO_DIRECTORY||'data/narration',process.env.AUDIO_WORK_DIRECTORY||'data/narration-work',process.env.COVER_DIRECTORY||'data/covers']){
+        const data=resolve(directory);if(inside(frontend,data)||inside(data,frontend))throw new Error('Staging media and private files must be outside the static frontend directory.');
+      }
     }
     if(/@(?:[^>\s]+\.)?resend\.dev\b/i.test(process.env.MAIL_FROM||''))throw new Error('Public staging requires a verified sender domain, not the Resend sandbox sender.');
 

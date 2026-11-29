@@ -23,7 +23,7 @@ The public-staging frontend build removes the tester redirect branch. Private bu
 - Use a dedicated Atlas database user with readWrite on that development database only. Retain the existing development cluster and database. Keep production credentials out of this service entirely.
 - Database scope checks also run for owner-creation and the MongoDB diagnostic command. They never print credentials or raw connection strings.
 - Database name and privilege checks cannot determine whether someone manually copied production customer data into staging. Use synthetic/sanitized development data. No data migration or credential changes were performed.
-- Hosted staging requires HTTPS APP_ORIGIN, persistent MFA encryption key, Resend email, MongoDB media storage and a dedicated built frontend/dist static root. Cache/private media directories may not overlap that static root.
+- Hosted staging requires HTTPS APP_ORIGIN, persistent MFA encryption key, Resend email, MongoDB media storage and strict API origin validation. A frontend directory is not required for an API-only backend. If optional static hosting is configured, only frontend/dist is allowed and media directories must remain outside it. Cache/private media directories may not overlap that static root.
 
 MongoDB reference: https://www.mongodb.com/docs/manual/reference/command/connectionstatus/
 
@@ -43,7 +43,7 @@ Use the existing Render web service on develop with the repository-root Dockerfi
 | MAIL_MODE | resend |
 | RESEND_API_KEY | Secret, sending-capable Resend API key |
 | MAIL_FROM | Approved sender address on a domain verified in Resend; public mode rejects the resend.dev sandbox sender |
-| FRONTEND_DIRECTORY | /app/frontend/dist (already set in Dockerfile; required runtime setting) |
+| FRONTEND_DIRECTORY | Leave unset/empty for API-only Render; optional legacy static hosting only, never required |
 | HOST | 0.0.0.0 (Dockerfile default) |
 | PORT | Render-provided port; server uses process.env.PORT, Docker fallback is 8000; do not hardcode a competing platform port |
 | FFMPEG_PATH | /usr/bin/ffmpeg (Dockerfile default) |
@@ -59,7 +59,7 @@ TEST_ACCESS_USER and TEST_ACCESS_PASSWORD are not required and are ignored by pu
 
 Optional runtime cache-path overrides: COVER_DIRECTORY, AUDIO_DIRECTORY, AUDIO_WORK_DIRECTORY, PRIVATE_BOOK_DIRECTORY. Defaults remain beneath backend/data. Keep all outside frontend/dist; durable media is GridFS, not the disposable cache. SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD are not needed for Resend mode.
 
-Docker derives the PUBLIC VITE_DEPLOYMENT_MODE build flag from DEPLOYMENT_MODE. Do not add any secret ARG declarations. Render environment values only become build arguments where explicitly declared, so Docker declares only the mode and approved public contact/social fields.
+The Dockerfile builds only the backend dependencies and API, with ffmpeg and CA certificates. It neither builds nor copies frontend files and declares no frontend build arguments. The native Node server also defaults to 0.0.0.0 in hosted mode and respects Render PORT. No new environment variables are needed.
 
 ## Complete Vercel environment checklist
 
@@ -77,9 +77,9 @@ Optional PUBLIC build variables, supported on both frontend builds:
 - VITE_PUBLIC_INSTAGRAM_URL
 - VITE_PUBLIC_YOUTUBE_URL
 
-All are optional and intentionally visible to visitors. Only approved public information belongs in them. The current Vercel configuration proxies pages/assets/API to Render; the actual served React bundle comes from Render's Docker build, so set optional public information there too. Vercel's copy only affects its own build. Vercel manages its build NODE_ENV; no backend-only environment variables are needed there.
+All are optional and intentionally visible to visitors. Only approved public information belongs in them. Vercel builds and serves the React bundle and static assets. Set public frontend build fields there, not on the API service. Vercel manages its build NODE_ENV; no backend-only environment variables are needed there.
 
-Keep the existing frontend/vercel.json all-request proxy and Render's built frontend aligned to the same develop revision. Do not switch main, production domains or production database users. A custom staging domain may be a Vercel project Production alias; that does not authorize the backend's actual production mode. Set the variable in the Vercel environment(s) used by the staging alias.
+frontend/vercel.json proxies /api/* and robots.txt to Render; other application routes use the local index.html SPA fallback. Static assets remain on Vercel. Global noindex, no-store and security headers apply to the frontend. Keep both deployments aligned to develop. Do not switch main, production domains or production database users. A custom staging domain may be a Vercel project Production alias; that does not authorize the backend's actual production mode. Set the variable in the Vercel environment(s) used by the staging alias.
 
 ## Endpoint and exposure review
 
@@ -113,7 +113,7 @@ The no-index header and robots rules cannot remove pages that may already be ind
 1. Review the diff and test results on develop. No changes to main.
 2. Retain the existing development database and verify its least-privilege user; do not copy real production customer data. Keep the persistent MFA key for existing MFA records.
 3. Apply the Render checklist, changing DEPLOYMENT_MODE and setting the explicit database/origin controls. The Blueprint imposes no database name. Keep the current MONGODB_URI and MONGODB_DB values; do not create or switch databases. The legacy STAGING_MONGODB_DB variable is unused and can be removed. A manually-created service will not inherit render.yaml values automatically unless linked to its Blueprint.
-4. Rebuild Render's Docker image with the public mode, and rebuild the Vercel deployment with the public build flag. No secret is passed as a frontend build argument.
+4. Rebuild the API-only Render deployment and Vercel frontend from develop. Vercel root is frontend, build npm run build, output dist. Keep FRONTEND_DIRECTORY unset/empty on Render. No backend secret belongs in frontend build arguments.
 5. As a fresh guest, confirm pages/catalogues work, tester routes are 404, no testing cookies/challenges exist, noindex headers are present, and health is 200.
 6. Verify signup/OTP/login/reset, reader-only orders, staff MFA/permissions, private downloads and Stripe test purchase/refund. Verify 503 health on controlled dependency failure in an isolated environment, never by stopping a shared/live database.
 7. For a rollback to private-testing, restore its tester credentials and rebuild the frontend mode as private-testing; retain all normal application security.
@@ -137,3 +137,11 @@ Use https://dev.manzarulhaque.com for interactive staging tests. The Render URL 
 The database naming allowlist and redundant STAGING_MONGODB_DB requirement were removed. The existing MONGODB_DB selects the database even when the URI contains a different default database. The read-only authenticated privilege check still runs before index creation or application writes, rejecting cross-database, wildcard and user/role-administration privileges. A name alone cannot identify production data: operators must retain the known development database and credentials scoped only to it. Actual production deployment remains blocked. No live database records, credentials or environment values were changed by this fix.
 
 Validation for the startup fix: backend 80/80 passed; frontend unit 39/39 passed; targeted public-staging proxy browser test 1/1 passed (including signup, OTP, login and reset). git diff --check passed. Tests used disposable local MongoDB, not Atlas. The live Render health request timed out before deployment; live startup success remains to be verified. Windows MongoDB cleanup used the test harness forced-shutdown fallback.
+
+## Split deployment startup correction
+
+Mandatory FRONTEND_DIRECTORY was incompatible with the existing Vercel React / Render API architecture. Static-root validation now runs only when optional static hosting is explicitly configured. Docker no longer builds or copies React. Vercel no longer forwards page/asset requests to the API. The hosted native Node listener binds to all interfaces by default. All other startup controls were reviewed: Atlas verified TLS and database-scoped permissions, explicit HTTPS APP_ORIGIN, persistent MFA encryption, GridFS, Resend sender configuration and Stripe test-only signing requirements are compatible with this split deployment and remain enforced. No proxy header is trusted to authorize requests, and cookies stay same-origin through /api rewrites.
+
+The startup regression starts the actual server function from an empty temporary working directory, with NODE_ENV=production, no FRONTEND_DIRECTORY, no tester credentials, and scoped credentials on disposable local MongoDB. It checks health 200, protected endpoints 401, frontend/private paths 404, public catalogue access and rejection of missing/foreign origins even with a spoofed forwarded hostname. The browser regression now serves frontend files on a separate edge server and forwards only API paths to the API-only server.
+
+Split deployment fix validation: backend 81/81 passed, frontend unit 40/40 passed, split-host browser regression 1/1 passed with the final Vercel security headers. The actual API listener started successfully with no frontend directory and scoped disposable MongoDB credentials. git diff --check passed. Docker is not installed locally, so the container image build must be verified on Render. Windows MongoDB cleanup used its forced-shutdown fallback; tests exited 0. No live database, credentials or environment settings were modified.

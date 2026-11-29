@@ -1,8 +1,9 @@
 ﻿import {test,expect} from '@playwright/test';
 import http from 'node:http';
+import express from '../../../backend/node_modules/express/index.js';
 import {once} from 'node:events';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -17,8 +18,10 @@ test('public staging visitors register, verify, sign in and reset passwords thro
  const root=await mkdtemp(join(tmpdir(),'manzar-public-browser-'));let backend,edge,db;const mail=[];let port;
  try{
   db=await openDatabase({uri:replica.getUri(),name:'public_browser_'+randomUUID().replaceAll('-','')});
-  edge=http.createServer((req,res)=>{const r=http.request({host:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${port}`,'x-forwarded-host':req.headers.host,'x-forwarded-proto':'https'}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res)});r.on('error',()=>{res.writeHead(502);res.end()});req.pipe(r)}).listen(0,'127.0.0.1');await once(edge,'listening');const origin=`http://localhost:${edge.address().port}`;
-  const config={publicStaging:true,production:true,origin,mfaKey:randomBytes(32),disableRateLimits:true,mediaStorageMode:'mongodb',frontendDirectory:join(project,'frontend/dist'),coverDirectory:join(root,'covers'),audioDirectory:join(root,'audio'),audioWorkDirectory:join(root,'work'),privateBookDirectory:join(root,'books')};
+  // Vercel owns the React files and SPA fallback; Render receives API requests only.
+  const vercel=JSON.parse(await readFile(join(project,'frontend/vercel.json'),'utf8'));
+  const frontend=express();frontend.use((req,res,next)=>{for(const h of vercel.headers[0].headers)res.set(h.key,h.value);if(!req.url.startsWith('/api/')&&req.url!=='/robots.txt')return next();const r=http.request({host:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${port}`,'x-forwarded-host':req.headers.host,'x-forwarded-proto':'https'}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res)});r.on('error',()=>{res.writeHead(502);res.end()});req.pipe(r)});frontend.use(express.static(join(project,'frontend/dist')));frontend.get('/{*path}',(req,res)=>res.sendFile(join(project,'frontend/dist/index.html')));edge=http.createServer(frontend).listen(0,'127.0.0.1');await once(edge,'listening');const origin=`http://localhost:${edge.address().port}`;
+  const config={publicStaging:true,production:true,origin,mfaKey:randomBytes(32),disableRateLimits:true,mediaStorageMode:'mongodb',coverDirectory:join(root,'covers'),audioDirectory:join(root,'audio'),audioWorkDirectory:join(root,'work'),privateBookDirectory:join(root,'books')};
   backend=createApp({db,config,sendMail:async m=>mail.push(m),stripe:null}).listen(0,'127.0.0.1');await once(backend,'listening');port=backend.address().port;
   const entry=await page.goto(origin+'/en');expect(entry.status()).toBe(200);expect(entry.headers()['x-robots-tag']).toContain('noindex');await expect(page.locator('.library-hero')).toBeVisible();expect(page.url()).not.toContain('testing-access');expect((await context.cookies()).filter(c=>c.name.includes('testing'))).toHaveLength(0);
   expect((await context.request.get(origin+'/api/v1/testing-access')).status()).toBe(404);expect((await context.request.get(origin+'/api/v1/orders')).status()).toBe(401);expect((await context.request.get(origin+'/api/v1/health')).status()).toBe(200);expect(await(await context.request.get(origin+'/robots.txt')).text()).toContain('Disallow: /');
