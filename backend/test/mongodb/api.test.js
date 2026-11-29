@@ -200,13 +200,34 @@ test('Render private gate protects frontend and API; health and signed webhook r
   const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password',serveFrontend:true});
   const root=f.base.replace('/api/v1',''),authorization='Basic '+Buffer.from('reviewer:private-testing-long-password').toString('base64');
   assert.equal((await fetch(root+'/en/books')).status,401);
-  assert.equal((await fetch(f.base+'/health')).status,401);
+  const health=await fetch(f.base+'/health');assert.equal(health.status,200);
+  assert.deepEqual(await health.json(),{status:'ok'});
+  assert.equal(health.headers.get('cache-control'),'no-store');
+  assert.equal(health.headers.get('www-authenticate'),null);
+  for(const path of ['/content/books','/users/me','/admin/content/books','/health/','/HEALTH','/health/extra'])assert.equal((await fetch(f.base+path)).status,401,path);
+  for(const method of ['HEAD','POST','PUT','PATCH','DELETE'])assert.equal((await fetch(f.base+'/health',{method})).status,401,method);
+  assert.equal((await fetch(f.base+'/orders',{headers:{authorization}})).status,401);
+  assert.equal((await fetch(f.base+'/admin/content/books',{headers:{authorization}})).status,401);
   assert.equal((await fetch(root+'/healthz')).status,200);
   const page=await fetch(root+'/ur/books',{headers:{authorization}});assert.equal(page.status,200);assert.match(await page.text(),/React shell/);assert.match(page.headers.get('x-robots-tag'),/noindex/);
   assert.equal((await fetch(root+'/asset.js',{headers:{authorization}})).status,200);
   assert.equal((await fetch(f.base+'/unknown',{headers:{authorization}})).status,404);
   assert.equal((await f.api('/auth/login',{method:'POST',body:{email:'reader@example.com',password}})).headers.get('set-cookie').includes('Secure'),true);
   assert.equal(await f.webhook({id:'evt_invalid',type:'unknown',data:{object:{}}},true),400);
+});
+
+test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{
+  const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password'});
+  const command=f.db.database.command;
+  f.db.database.command=async()=>{throw Error('sensitive database connection and credential details');};
+  try{
+    const health=await fetch(f.base+'/health');assert.equal(health.status,503);
+    assert.equal(health.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await health.json(),{status:'unavailable'});
+    assert.equal((await fetch(f.base+'/content/books')).status,401);
+  }finally{f.db.database.command=command;}
+  const recovered=await fetch(f.base+'/health?probe=ready');assert.equal(recovered.status,200);
+  assert.deepEqual(await recovered.json(),{status:'ok'});
 });
 
 test('GridFS restores private PDFs after disposable disk loss without bypassing ownership',async t=>{
@@ -249,7 +270,7 @@ test('Render email uses HTTPS and fails safely without leaking provider response
 
 test('native MongoDB replica set, indexes and transaction rollback',async t=>{
   const f=await fixture(t);assert.equal(f.db.kind,'mongodb');
-  assert.equal((await f.api('/health')).data.database,'mongodb');
+  assert.deepEqual((await f.api('/health')).data,{status:'ok'});
   await assert.rejects(f.db.transaction(async()=>{await f.db.insert('audit',{id:'rollback',action:'test'});await f.db.insert('users',{id:randomUUID(),email:'reader@example.com'});}),e=>e.code===11000);
   assert.equal(await f.db.one('audit',{id:'rollback'}),null);
   const index=await f.db.database.collection('sessions').indexes();assert.ok(index.some(i=>i.expireAfterSeconds===0));

@@ -46,6 +46,18 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
     try{await db.database.command({ping:1});res.status(200).send('ok');}
     catch{res.status(503).send('unavailable');}
   });
+  // Exact GET only: do not let Express's implicit HEAD or loose route matching
+  // widen the public exception to other methods or paths.
+  app.use(async(req,res,next)=>{
+    if(req.method!=='GET'||req.path!=='/api/v1/health')return next();
+    res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});
+    try{
+      await db.database.command({ping:1},{timeoutMS:2000});
+      return res.status(200).json({status:'ok'});
+    }catch{
+      return res.status(503).json({status:'unavailable'});
+    }
+  });
   if(config.privateTesting)app.use(testingAccess(config));
   const storage=config.mediaStorage || (config.mediaStorageMode==='mongodb'?createMediaStorage(db.database):undefined);
   const covers=createCoverHandlers({db,directory:config.coverDirectory,audit,storage}),narration=createAudioHandlers({db,config:{...config,mediaStorage:storage},audit});
@@ -58,7 +70,6 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
   app.post('/api/v1/payments/webhook',express.raw({type:'application/json',limit:'1mb'}),payments.webhook);
   app.use(express.json({limit:'256kb'}));app.use(cookieParser());
   const {auth,verified,csrf,staff,owner,staffMfa}=installAuth(app,{db,config,sendMail,audit,limiter});
-  app.get('/api/v1/health',async(req,res)=>{await db.database.command({ping:1});res.json({status:'ok',version:'0.2.0',database:'mongodb',mode:config.privateTesting?'private-testing':'development'});});
   app.use(['/api/v1/library','/api/v1/downloads','/api/v1/memberships'],(req,res,next)=>{res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});next();});
   app.get('/api/v1/articles/purchases',auth,verified,articles.list);
   app.get('/api/v1/memberships/me',auth,verified,memberships.status);
