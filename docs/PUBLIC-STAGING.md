@@ -1,6 +1,6 @@
 # Public staging review — develop
 
-Status: implemented locally for review; no commit, push, deployment, live environment edit, Atlas credential change or production-data access performed.
+Status: public-staging implementation with startup compatibility fix on develop. The fix preserves existing database configuration; no live environment edits, Atlas credential changes or production-data access were performed.
 
 ## Modes
 
@@ -17,10 +17,10 @@ The public-staging frontend build removes the tester redirect branch. Private bu
 
 ## Database safety and release gates
 
-- Explicit MONGODB_DB and STAGING_MONGODB_DB must match one approved name: dr_manzar_development, dr_manzar_staging or dr_manzar_testing. The default dr_manzar and production-like names are rejected.
-- Require an authenticated Atlas SRV URI with verified TLS. An explicit database in its URI must match the staging database. Disabling TLS verification is rejected.
+- Use the existing explicit MONGODB_DB and MONGODB_URI. No additional staging database variable, naming allowlist, database creation, rename or data migration is required. Database names must satisfy normal MongoDB syntax.
+- Require an authenticated Atlas SRV URI with verified TLS. MONGODB_DB explicitly selects the application database; a URI default/authentication database does not override it. Disabling TLS verification is rejected.
 - Before application indexes or writes, connectionStatus(showPrivileges:true) must prove the authenticated database user has privileges confined to the selected database, with no wildcard/cluster/other-database resources or role/user-management privileges. Broad Atlas Admin/readWriteAnyDatabase credentials intentionally fail startup.
-- Use a dedicated Atlas database user with readWrite on that development database only. Prefer a separate development cluster. Keep production credentials out of this service entirely.
+- Use a dedicated Atlas database user with readWrite on that development database only. Retain the existing development cluster and database. Keep production credentials out of this service entirely.
 - Database scope checks also run for owner-creation and the MongoDB diagnostic command. They never print credentials or raw connection strings.
 - Database name and privilege checks cannot determine whether someone manually copied production customer data into staging. Use synthetic/sanitized development data. No data migration or credential changes were performed.
 - Hosted staging requires HTTPS APP_ORIGIN, persistent MFA encryption key, Resend email, MongoDB media storage and a dedicated built frontend/dist static root. Cache/private media directories may not overlap that static root.
@@ -36,9 +36,8 @@ Use the existing Render web service on develop with the repository-root Dockerfi
 | NODE_ENV | production |
 | DEPLOYMENT_MODE | public-staging |
 | APP_ORIGIN | https://dev.manzarulhaque.com (exact, no trailing slash) |
-| MONGODB_URI | Secret Atlas SRV URI for the dedicated development-only database user; optional URI database must match the selected database |
-| MONGODB_DB | Your existing approved development database; Blueprint default remains dr_manzar_testing |
-| STAGING_MONGODB_DB | Exactly the same approved value as MONGODB_DB; explicit safety confirmation |
+| MONGODB_URI | Existing secret Atlas SRV URI with credentials scoped to the selected development database; preserve the current cluster |
+| MONGODB_DB | Your existing development database name, unchanged; Blueprint uses sync: false and imposes no default |
 | MFA_ENCRYPTION_KEY | Persistent existing 64-hex-character secret; preserve it when preserving existing MFA accounts |
 | MEDIA_STORAGE | mongodb |
 | MAIL_MODE | resend |
@@ -109,17 +108,17 @@ Before enabling the mode, confirm a scoped Atlas user, verified Resend sender, r
 
 The no-index header and robots rules cannot remove pages that may already be indexed; request removal separately if necessary. Real external-service availability, email delivery and live CDN behavior cannot be established by isolated tests.
 
-## Rollout after review only
+## Existing staging rollout checklist
 
 1. Review the diff and test results on develop. No changes to main.
-2. Prepare the approved development database and least-privilege user; do not copy real production customer data. Keep the persistent MFA key for existing MFA records.
-3. Apply the Render checklist, changing DEPLOYMENT_MODE and setting the explicit database/origin controls. The Blueprint preserves its existing dr_manzar_testing database default to avoid an accidental database switch. Keep both database variables on the existing approved development database. A manually-created service will not inherit render.yaml values automatically unless linked to its Blueprint.
+2. Retain the existing development database and verify its least-privilege user; do not copy real production customer data. Keep the persistent MFA key for existing MFA records.
+3. Apply the Render checklist, changing DEPLOYMENT_MODE and setting the explicit database/origin controls. The Blueprint imposes no database name. Keep the current MONGODB_URI and MONGODB_DB values; do not create or switch databases. The legacy STAGING_MONGODB_DB variable is unused and can be removed. A manually-created service will not inherit render.yaml values automatically unless linked to its Blueprint.
 4. Rebuild Render's Docker image with the public mode, and rebuild the Vercel deployment with the public build flag. No secret is passed as a frontend build argument.
 5. As a fresh guest, confirm pages/catalogues work, tester routes are 404, no testing cookies/challenges exist, noindex headers are present, and health is 200.
 6. Verify signup/OTP/login/reset, reader-only orders, staff MFA/permissions, private downloads and Stripe test purchase/refund. Verify 503 health on controlled dependency failure in an isolated environment, never by stopping a shared/live database.
 7. For a rollback to private-testing, restore its tester credentials and rebuild the frontend mode as private-testing; retain all normal application security.
 
-No infrastructure changes have been made by this implementation. Actual activation remains pending review and approved rollout.
+No live infrastructure settings were changed by the code fix. Render must rebuild the develop revision with the existing environment settings; verify its startup logs and public health endpoint after deployment.
 
 ## Final local validation
 
@@ -132,3 +131,9 @@ No infrastructure changes have been made by this implementation. Actual activati
 - External live Atlas scoping, verified Resend domain/delivery, Stripe sandbox webhook configuration and CDN behavior still require operator verification. No live environment variables, credentials, DNS, accounts or data were changed.
 
 Use https://dev.manzarulhaque.com for interactive staging tests. The Render URL is the API/monitoring origin; visiting backend-hosted pages directly does not add a second allowed Origin for state-changing user requests.
+
+## Startup compatibility fix
+
+The database naming allowlist and redundant STAGING_MONGODB_DB requirement were removed. The existing MONGODB_DB selects the database even when the URI contains a different default database. The read-only authenticated privilege check still runs before index creation or application writes, rejecting cross-database, wildcard and user/role-administration privileges. A name alone cannot identify production data: operators must retain the known development database and credentials scoped only to it. Actual production deployment remains blocked. No live database records, credentials or environment values were changed by this fix.
+
+Validation for the startup fix: backend 80/80 passed; frontend unit 39/39 passed; targeted public-staging proxy browser test 1/1 passed (including signup, OTP, login and reset). git diff --check passed. Tests used disposable local MongoDB, not Atlas. The live Render health request timed out before deployment; live startup success remains to be verified. Windows MongoDB cleanup used the test harness forced-shutdown fallback.

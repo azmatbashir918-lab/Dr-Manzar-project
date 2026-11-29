@@ -21,12 +21,11 @@ export function loadConfig() {
     if (process.env.MAIL_MODE !== 'resend' || !process.env.RESEND_API_KEY || !process.env.MAIL_FROM) throw new Error('Hosted staging requires Resend HTTPS email configuration.');
     if (process.env.MEDIA_STORAGE !== 'mongodb') throw new Error('Hosted staging requires durable MongoDB media storage.');
   }
-  const stagingDatabase = publicStaging ? process.env.STAGING_MONGODB_DB : undefined;
   if (publicStaging) {
     if (!process.env.APP_ORIGIN) throw new Error('Public staging requires an explicit HTTPS APP_ORIGIN.');
-    if (!/^dr_manzar_(development|staging|testing)$/.test(stagingDatabase || '') || process.env.MONGODB_DB !== stagingDatabase) throw new Error('Public staging requires matching MONGODB_DB and STAGING_MONGODB_DB using an approved development database name.');
+    if (!process.env.MONGODB_DB || /[\/\\. "$*<>:|?\x00]/.test(mongoDb)) throw new Error('Public staging requires the existing MONGODB_DB database name.');
     let parsed;try{parsed=new URL(mongoUri);}catch{throw new Error('Invalid staging database configuration.');}
-    if(parsed.protocol!=='mongodb+srv:' || !parsed.hostname.endsWith('.mongodb.net') || !parsed.username || !parsed.password || (parsed.pathname!=='/' && parsed.pathname!=='' && decodeURIComponent(parsed.pathname.slice(1))!==stagingDatabase))throw new Error('Public staging requires scoped Atlas credentials and an unambiguous staging database URI.');
+    if(parsed.protocol!=='mongodb+srv:' || !parsed.hostname.endsWith('.mongodb.net') || !parsed.username || !parsed.password)throw new Error('Public staging requires scoped Atlas credentials and an unambiguous staging database URI.');
     if([...parsed.searchParams].some(([key,value])=>{key=key.toLowerCase();value=value.toLowerCase();return (['tls','ssl'].includes(key)&&value==='false')||(['tlsinsecure','tlsallowinvalidcertificates','tlsallowinvalidhostnames'].includes(key)&&value==='true');}))throw new Error('Staging requires verified TLS for Atlas.');
     if(!process.env.FRONTEND_DIRECTORY || resolve(process.env.FRONTEND_DIRECTORY)!==resolve('../frontend/dist'))throw new Error('Public staging must serve only the built frontend/dist directory.');
     const frontend=resolve(process.env.FRONTEND_DIRECTORY),inside=(a,b)=>{const delta=relative(a,b);return !delta || (!delta.startsWith('..')&&!isAbsolute(delta));};
@@ -53,7 +52,7 @@ export function loadConfig() {
     if (mfaKey.length !== 32) throw new Error('Local MFA encryption key is invalid');
   }
   return {
-    production, privateTesting, publicStaging, stagingDatabase, origin, mfaKey, mongoUri, mongoDb,
+    production, privateTesting, publicStaging, enforceDatabaseScope:publicStaging, origin, mfaKey, mongoUri, mongoDb,
     mediaStorageMode: process.env.MEDIA_STORAGE || 'local',
     resendApiKey: process.env.RESEND_API_KEY || '', mailFrom: process.env.MAIL_FROM || '',
     testAccessUser: publicStaging?'':process.env.TEST_ACCESS_USER || '', testAccessPassword: publicStaging?'':process.env.TEST_ACCESS_PASSWORD || '',

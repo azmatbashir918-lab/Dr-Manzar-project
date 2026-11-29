@@ -32,21 +32,21 @@ const indexes = {
 
 // Run before any application index creation or writes. Fail closed if privileges
 // cannot be established; a development-looking database name alone is insufficient.
-export async function assertStagingDatabase(database,name,expected){
-  if(name!==expected || !/^dr_manzar_(development|staging|testing)$/.test(name))throw new Error('Staging database isolation failed.');
+export async function assertStagingDatabase(database,name){
+  if(!name || /[\/\\. "$*<>:|?\x00]/.test(name))throw new Error('A valid configured database name is required.');
   const result=await database.command({connectionStatus:1,showPrivileges:true});
   const info=result.authInfo,privileges=info?.authenticatedUserPrivileges;
   if(!info?.authenticatedUsers?.length || !Array.isArray(privileges) || !privileges.length || privileges.some(p=>p.resource?.db!==name || p.resource?.anyResource || p.resource?.cluster || (p.actions||[]).some(a=>['grantRole','revokeRole','createUser','updateUser','dropUser','createRole','updateRole','dropRole'].includes(a))))throw new Error('Staging requires a database user restricted to readWrite on its development database only.');
 }
 
-export async function openDatabase({uri,name,client:suppliedClient,stagingDatabase}={}) {
+export async function openDatabase({uri,name,client:suppliedClient,enforceDatabaseScope=false}={}) {
   if (!uri && !suppliedClient) throw new Error('MONGODB_URI is required.');
   if (!name || /[\/\\. "$*<>:|?\x00]/.test(name)) throw new Error('A valid MONGODB_DB is required.');
   const client=suppliedClient || new MongoClient(uri,{serverSelectionTimeoutMS:10000,connectTimeoutMS:10000,socketTimeoutMS:20000,maxPoolSize:10,appName:'DrManzarAPI'});
   try {
     await client.connect();
     const database=client.db(name);
-    if(stagingDatabase)await assertStagingDatabase(database,name,stagingDatabase);
+    if(enforceDatabaseScope)await assertStagingDatabase(database,name);
     const hello=await database.command({hello:1});
     if (!hello.setName && hello.msg!=='isdbgrid') throw new Error('MongoDB must be a replica set or sharded cluster for atomic payments and authentication.');
     for (const collection of COLLECTIONS) for (const [key,options] of indexes[collection] || []) await database.collection(collection).createIndex(key,options);

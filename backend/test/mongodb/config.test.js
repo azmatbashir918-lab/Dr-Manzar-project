@@ -21,14 +21,15 @@ test('private Render config requires HTTPS, durable media, stable MFA key and HT
 
 test('public staging requires isolated Atlas database, explicit HTTPS origin and secure hosted services without tester credentials',()=>{
  const previous=process.env;
- const valid={NODE_ENV:'production',DEPLOYMENT_MODE:'public-staging',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/dr_manzar_staging',MONGODB_DB:'dr_manzar_staging',STAGING_MONGODB_DB:'dr_manzar_staging',APP_ORIGIN:'https://dev.example.com',MFA_ENCRYPTION_KEY:'b'.repeat(64),MAIL_MODE:'resend',RESEND_API_KEY:'fixture',MAIL_FROM:'author@example.com',MEDIA_STORAGE:'mongodb',FRONTEND_DIRECTORY:'../frontend/dist'};
+ const valid={NODE_ENV:'production',DEPLOYMENT_MODE:'public-staging',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/dr_manzar_staging',MONGODB_DB:'existing_client_database',APP_ORIGIN:'https://dev.example.com',MFA_ENCRYPTION_KEY:'b'.repeat(64),MAIL_MODE:'resend',RESEND_API_KEY:'fixture',MAIL_FROM:'author@example.com',MEDIA_STORAGE:'mongodb',FRONTEND_DIRECTORY:'../frontend/dist'};
  try{
-  process.env={...valid};const c=loadConfig();assert.equal(c.publicStaging,true);assert.equal(c.privateTesting,false);assert.equal(c.production,true);assert.equal(c.testAccessUser,'');assert.equal(c.stagingDatabase,valid.MONGODB_DB);
-  for(const [key,value] of Object.entries({NODE_ENV:'development',APP_ORIGIN:'',MONGODB_DB:'dr_manzar',STAGING_MONGODB_DB:'dr_manzar_production',MONGODB_URI:'mongodb+srv://fixture:fixture@cluster.example.mongodb.net/production',MEDIA_STORAGE:'local',MAIL_MODE:'file',MAIL_FROM:'onboarding@resend.dev',MFA_ENCRYPTION_KEY:'',FRONTEND_DIRECTORY:'../backend',PRIVATE_BOOK_DIRECTORY:'../frontend/dist/private-books',STRIPE_SECRET_KEY:'sk_live_fixture'})){
+  process.env={...valid};const c=loadConfig();assert.equal(c.publicStaging,true);assert.equal(c.privateTesting,false);assert.equal(c.production,true);assert.equal(c.testAccessUser,'');assert.equal(c.enforceDatabaseScope,true);assert.equal(c.mongoDb,valid.MONGODB_DB);
+  for(const [key,value] of Object.entries({NODE_ENV:'development',APP_ORIGIN:'',MONGODB_DB:'',MONGODB_URI:'invalid',MEDIA_STORAGE:'local',MAIL_MODE:'file',MAIL_FROM:'onboarding@resend.dev',MFA_ENCRYPTION_KEY:'',FRONTEND_DIRECTORY:'../backend',PRIVATE_BOOK_DIRECTORY:'../frontend/dist/private-books',STRIPE_SECRET_KEY:'sk_live_fixture'})){
    process.env={...valid,[key]:value};assert.throws(()=>loadConfig(),undefined,`${key} fails closed`);
   }
-  for(const uri of [valid.MONGODB_URI+'?TLS=false',valid.MONGODB_URI+'?tlsInsecure=true',valid.MONGODB_URI+'?tlsAllowInvalidCertificates=TRUE',valid.MONGODB_URI.replace('dr_manzar_staging','production'),valid.MONGODB_URI.replace('mongodb+srv:','mongodb:')]){process.env={...valid,MONGODB_URI:uri};assert.throws(()=>loadConfig());}
+  for(const uri of [valid.MONGODB_URI+'?TLS=false',valid.MONGODB_URI+'?tlsInsecure=true',valid.MONGODB_URI+'?tlsAllowInvalidCertificates=TRUE',valid.MONGODB_URI.replace('mongodb+srv:','mongodb:')]){process.env={...valid,MONGODB_URI:uri};assert.throws(()=>loadConfig());}
   process.env={...valid,TEST_ACCESS_USER:'unused-fixture',TEST_ACCESS_PASSWORD:'unused-test-secret'};assert.equal(loadConfig().testAccessPassword,'');
+  process.env={...valid,MONGODB_DB:'client_database_v2'};assert.equal(loadConfig().mongoDb,'client_database_v2');
   for(const mode of ['', 'production','public','typo']){process.env={...valid,DEPLOYMENT_MODE:mode};assert.throws(()=>loadConfig(),/Production release blocked/);}
   process.env={...valid,STRIPE_SECRET_KEY:'rk_test_fixture'};assert.throws(()=>loadConfig(),/webhook/);
   process.env={...valid,STRIPE_SECRET_KEY:'rk_test_fixture',STRIPE_WEBHOOK_SECRET:'whsec_fixture'};assert.equal(loadConfig().stripeKey,'rk_test_fixture');

@@ -4,7 +4,7 @@ import { openDatabase } from './db.js';
 import { createMailer } from './mail.js';
 const config = loadConfig();
 let db;
-try { db = await openDatabase({uri:config.mongoUri,name:config.mongoDb,stagingDatabase:config.stagingDatabase}); }
+try { db = await openDatabase({uri:config.mongoUri,name:config.mongoDb,enforceDatabaseScope:config.enforceDatabaseScope}); }
 catch(error) {
   console.error(error.code === 18 || error.code === 8000 ? 'MongoDB authentication failed. Update the Atlas database credentials in backend/.env.' : 'MongoDB startup failed. Check database configuration, replica-set support and Atlas network access.');
   process.exit(1);

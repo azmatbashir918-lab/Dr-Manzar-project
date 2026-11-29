@@ -18,7 +18,7 @@ try {
   client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000,
     socketTimeoutMS: 10000, maxPoolSize: 2, appName: 'DrManzarConnectionCheck' });
   await client.connect();
-  if(staging)await assertStagingDatabase(client.db(database),database,staging.stagingDatabase);
+  if(staging)await assertStagingDatabase(client.db(database),database);
   await client.db(database).command({ ping: 1 });
   console.log('MongoDB connection and authentication succeeded. No records were written.');
   console.log('The API is configured for MongoDB.');

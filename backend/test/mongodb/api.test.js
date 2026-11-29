@@ -291,14 +291,14 @@ test('public staging serves guests without tester access but preserves account, 
 });
 
 test('staging database isolation inspects real scoped MongoDB privileges before writes',async t=>{
- const database='dr_manzar_testing',username='scope_'+randomUUID().replaceAll('-',''),secretPassword='isolated-database-fixture-password';
+ const database='existing_client_database',username='scope_'+randomUUID().replaceAll('-',''),secretPassword='isolated-database-fixture-password';
  await client.db('admin').command({createUser:username,pwd:secretPassword,roles:[{role:'readWrite',db:database}]});
  const scopedClient=new MongoClient(replica.getUri(),{auth:{username,password:secretPassword},authSource:'admin'});
  t.after(async()=>{await scopedClient.close();await client.db(database).dropDatabase();await client.db('admin').command({dropUser:username});});
- const isolated=await openDatabase({client:scopedClient,name:database,stagingDatabase:database});assert.equal(isolated.kind,'mongodb');
+ const isolated=await openDatabase({client:scopedClient,name:database,enforceDatabaseScope:true});assert.equal(isolated.kind,'mongodb');
  await client.db('admin').command({updateUser:username,roles:[{role:'readWriteAnyDatabase',db:'admin'}]});
  const broadClient=new MongoClient(replica.getUri(),{auth:{username,password:secretPassword},authSource:'admin'});t.after(()=>broadClient.close());
- await assert.rejects(openDatabase({client:broadClient,name:database,stagingDatabase:database}),/restricted/);
+ await assert.rejects(openDatabase({client:broadClient,name:database,enforceDatabaseScope:true}),/restricted/);
 });
 
 test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{
