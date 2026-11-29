@@ -16,9 +16,14 @@ export const profile = z.object({ name: text(120).optional(), language: locale.o
 const variant = z.object({ title: text(250), summary: z.string().max(2000).default(''),
   body: z.string().max(100000).default(''),
   preview: z.string().max(8000).default(''),
+  authorName: z.string().trim().max(250).optional(),
+  qualifications: z.string().max(10000).optional(),
+  professionalExperience: z.string().max(10000).optional(),
+  literaryContributions: z.string().max(10000).optional(),
+  achievements: z.string().max(10000).optional(),
   audioUrl: z.union([z.url().startsWith('https://'), z.string().regex(audioPath)]).optional(),
 }).strict();
-export const contentSchema = z.object({
+const contentBase = z.object({
   slug: z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u).max(120),
   status: z.enum(['draft', 'published']).default('draft'),
   translations: z.object({ en: variant.optional(), ur: variant.optional() }).strict()
@@ -33,8 +38,9 @@ export const contentSchema = z.object({
   featured: z.boolean().default(false),
   paid: z.boolean().default(false),
   digitalFileIds: z.object({ en: z.uuid().optional(), ur: z.uuid().optional() }).strict().optional(),
-}).strict().superRefine((v, ctx) => {
-  if (v.status === 'published') {
+}).strict();
+function validateContent(v, ctx, kind) {
+  if (v.status === 'published' && !(kind === 'pages' && v.slug === 'about')) {
     for (const [lang, translation] of Object.entries(v.translations)) {
       if (translation && !translation.audioUrl) ctx.addIssue({ code: 'custom', path: ['translations', lang, 'audioUrl'], message: 'Narration is required to publish this language' });
     }
@@ -45,6 +51,9 @@ export const contentSchema = z.object({
   if (v.status === 'published' && v.digitalAvailable && !Object.values(v.digitalFileIds || {}).some(Boolean)) {
     ctx.addIssue({ code: 'custom', path: ['digitalFileIds'], message: 'Publish digital books only after attaching a private PDF edition' });
   }
-});
+}
+export const contentSchema = contentBase.superRefine((v,ctx)=>validateContent(v,ctx));
+const pagesSchema = contentBase.superRefine((v,ctx)=>validateContent(v,ctx,'pages'));
+export const contentSchemaFor = kind => kind === 'pages' ? pagesSchema : contentSchema;
 export const enquiry = z.object({ name: text(120), email, kind: z.enum(['contact', 'speaking']),
   message: text(5000), language: locale.default('ur') }).strict();

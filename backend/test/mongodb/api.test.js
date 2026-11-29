@@ -1038,3 +1038,72 @@ test('complete startup reports real scoped-permission and duplicate-index failur
   const delta=relative(resolve(tmpdir()),resolve(root));if(!delta.startsWith('manzar-startup-failure-'))throw Error('Unsafe cleanup');await rm(root,{recursive:true,force:true});
  }
 });
+
+
+test('author profile reuses the About record with scoped bilingual fields, optional narration and protected publication',async t=>{
+ const f=await fixture(t),owner=await f.staff(),editor=await f.staff('editor');
+ assert.equal((await f.api('/admin/content/pages/about')).status,401);assert.equal((await f.api('/admin/content/pages/about',{actor:f.reader})).status,403);
+ const missing=await f.api('/admin/content/pages/about',{actor:owner});assert.equal(missing.status,404);assert.equal(missing.data.error.code,'AUTHOR_PROFILE_NOT_FOUND');
+ const content={slug:'about',status:'draft',translations:{en:{title:'Original biography heading',authorName:'English Author',summary:'Original introduction',body:'Original biography',qualifications:'Medical qualification',professionalExperience:'Clinical practice',literaryContributions:'Novels',achievements:'Literary recognition'},ur:{title:'Urdu heading',authorName:'Urdu Author',summary:'Urdu introduction',body:'Urdu biography'}}};
+ assert.equal((await f.api('/admin/content/pages',{actor:owner,method:'POST',body:content,csrf:false})).status,403);
+ let created=await f.api('/admin/content/pages',{actor:owner,method:'POST',body:content});assert.equal(created.status,201);let item=created.data.item;
+ assert.equal((await f.api('/admin/content/pages/about',{actor:editor})).data.item.id,item.id);
+ assert.equal((await f.api(`/admin/content/${item.id}/preview`,{actor:owner})).data.readiness.canPublish,true);
+ assert.equal((await f.save(item,owner,{slug:'accidentally-renamed'})).status,409);
+ assert.equal((await f.api('/admin/content/pages',{actor:owner,method:'POST',body:content})).status,409);
+ for(const [kind,slug] of [['books','about'],['articles','about'],['pages','privacy']])assert.equal((await f.api('/admin/content/'+kind,{actor:owner,method:'POST',body:{slug,status:'published',translations:{en:{title:'Unrelated',body:'Narration remains required'}}}})).status,400);
+ assert.equal((await f.api('/admin/content/books',{actor:owner,method:'POST',body:{...f.draft(),translations:content.translations}})).status,400);
+ assert.equal((await f.api(`/admin/content/${item.id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);
+ let live=(await f.api('/content/pages/about')).data.item;assert.equal(live.translations.en.authorName,'English Author');assert.equal(live.translations.en.professionalExperience,'Clinical practice');assert.equal(live.translations.ur.body,'Urdu biography');
+ const changed=structuredClone(content.translations);changed.en.authorName='Draft Name';changed.ur.body='New Urdu biography';
+ const saved=await f.save(item,owner,{translations:changed});assert.equal(saved.status,200);item=saved.data.item;
+ assert.equal((await f.api('/content/pages/about')).data.item.translations.en.authorName,'English Author');
+ const revisions=(await f.api(`/admin/content/${item.id}/revisions`,{actor:owner})).data.items;assert.ok(revisions.length>=2);
+ assert.equal((await f.api(`/admin/content/${item.id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);assert.equal((await f.api('/content/pages/about')).data.item.translations.en.authorName,'Draft Name');
+ assert.equal((await f.api(`/admin/content/${item.id}/unpublish`,{actor:owner,method:'POST',body:{}})).status,200);assert.equal((await f.api('/content/pages/about')).status,404);
+ const revision=revisions.find(r=>r.snapshot.translations.en.authorName==='English Author');assert.ok(revision);
+ const restored=await f.api(`/admin/content/${item.id}/revisions/${revision.id}/restore`,{actor:owner,method:'POST',body:{}});assert.equal(restored.status,200);assert.equal(restored.data.item.slug,'about');assert.equal(restored.data.item.translations.en.qualifications,'Medical qualification');assert.equal(restored.data.item.status,'draft');
+ assert.equal((await f.api(`/admin/content/${item.id}`,{actor:owner,method:'DELETE'})).status,404);assert.equal(await f.db.count('content',{kind:'pages'}),1);
+});
+
+test('author photos retain old media/revisions and restore GridFS images after local cache loss',async t=>{
+ const f=await fixture(t,{mediaStorageMode:'mongodb'}),owner=await f.staff();let previous;
+ for(const format of ['jpeg','png','webp']){
+  const bytes=await sharp({create:{width:360,height:450,channels:3,background:'#986525'}}).toFormat(format).toBuffer();
+  const uploaded=await f.upload('/admin/uploads/covers',bytes,{actor:owner,field:'cover',filename:'portrait.'+(format==='jpeg'?'jpg':format),mime:'image/'+format});assert.equal(uploaded.status,201);
+  const url=uploaded.data.cover.url;
+  let item;if(!previous){item=(await f.api('/admin/content/pages',{actor:owner,method:'POST',body:{slug:'about',status:'draft',coverUrl:url,translations:{en:{title:'Legacy biography',body:'Preserve this original text',audioUrl:'https://example.com/legacy.mp3'}}}})).data.item;}else{item=(await f.save(previous,owner,{status:'draft',coverUrl:url})).data.item;}
+  assert.equal((await f.api(`/admin/content/${item.id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);
+  const path=join(f.config.coverDirectory,url.split('/').at(-1));await unlink(path);
+  const response=await fetch(f.base.replace('/api/v1','')+url);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/webp');assert.ok((await response.arrayBuffer()).byteLength>0);
+  previous=item;
+ }
+ const loaded=(await f.api('/admin/content/pages/about',{actor:owner})).data.item;assert.equal(loaded.translations.en.body,'Preserve this original text');assert.equal(loaded.translations.en.audioUrl,'https://example.com/legacy.mp3');
+ const cleaned=cleanContent({...contentPayload(loaded),coverUrl:''});const {id,kind,createdAt,updatedAt,...body}=loaded;
+ assert.equal((await f.api(`/admin/content/${id}`,{actor:owner,method:'PUT',body:cleaned})).status,200);assert.equal((await f.api(`/admin/content/${id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);
+ assert.equal((await f.api('/content/pages/about')).data.item.coverUrl,undefined);assert.equal(await f.db.count('cover_uploads'),3);assert.equal(await f.db.database.collection('media.files').countDocuments({}),3);
+ const revisions=(await f.api(`/admin/content/${id}/revisions`,{actor:owner})).data.items;assert.ok(revisions.some(r=>r.snapshot.coverUrl===loaded.coverUrl));
+ assert.equal((await f.upload('/admin/uploads/covers',Buffer.alloc(5*1024*1024+1),{actor:owner,field:'cover',filename:'oversized.png',mime:'image/png'})).status,413);
+});
+
+test('author lookup detects ambiguous legacy About records and restores legacy revisions without renaming the protected page',async t=>{
+ const f=await fixture(t),owner=await f.staff();const initial=await f.api('/admin/content/pages',{actor:owner,method:'POST',body:{...f.draft('about'),status:'published'}});assert.equal(initial.status,201);const item=initial.data.item;
+ await f.db.update('content',{id:item.id},{$set:{slug:'old-draft-name','payload.slug':'old-draft-name'}});
+ assert.equal((await f.api('/admin/content/pages/about',{actor:owner})).data.item.id,item.id);
+ const changed=await f.save({...item,slug:'about'},owner,{status:'draft'});assert.equal(changed.status,200);
+ const revision=(await f.api(`/admin/content/${item.id}/revisions`,{actor:owner})).data.items[0];assert.equal(revision.snapshot.slug,'old-draft-name');
+ const restored=await f.api(`/admin/content/${item.id}/revisions/${revision.id}/restore`,{actor:owner,method:'POST',body:{}});assert.equal(restored.status,200);assert.equal(restored.data.item.slug,'about');
+ await f.db.update('content',{id:item.id},{$set:{slug:'legacy-renamed','payload.slug':'legacy-renamed'}});
+ const duplicate=await f.api('/admin/content/pages',{actor:owner,method:'POST',body:f.draft('about')});assert.equal(duplicate.status,409);
+ await f.db.insert('content',{id:randomUUID(),kind:'pages',slug:'about',status:'draft',payload:f.draft('about'),published_payload:null,created_at:Date.now(),updated_at:Date.now()});
+ assert.equal((await f.api('/admin/content/pages/about',{actor:owner})).status,409);
+});
+
+
+test('author photo is available from a new local API instance using existing filesystem storage',async t=>{
+ const f=await fixture(t),owner=await f.staff();const image=await sharp({create:{width:80,height:100,channels:3,background:'#564122'}}).png().toBuffer();
+ const result=await f.upload('/admin/uploads/covers',image,{actor:owner,field:'cover',filename:'author.png',mime:'image/png'});assert.equal(result.status,201);
+ const server=createApp({db:f.db,config:f.config,sendMail:async()=>{},stripe:null}).listen(0,'127.0.0.1');await once(server,'listening');
+ try{const response=await fetch(`http://127.0.0.1:${server.address().port}`+result.data.cover.url);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/webp');assert.ok((await response.arrayBuffer()).byteLength>0);}
+ finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});

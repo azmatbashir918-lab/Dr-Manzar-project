@@ -1,3 +1,4 @@
+import {AuthorProfileEditor} from './author-editor';
 import {BrandMark} from './brand';
 import React,{useEffect,useState} from 'react';
 import {Link,Navigate,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
@@ -22,6 +23,7 @@ export function AdminPortal(){
       <Route path="forgot-password" element={<AuthPage key="admin-forgot" mode="forgot" adminPortal/>}/>
       <Route path="reset-password" element={<EmailAction key="admin-reset" mode="reset"/>}/>
       <Route path="dashboard" element={<AdminGuard><AdminFrame><Admin/></AdminFrame></AdminGuard>}/>
+      <Route path="author-profile" element={<AdminGuard><AdminFrame><AuthorProfileEditor/></AdminFrame></AdminGuard>}/>
       <Route path="settings" element={<AdminGuard><AdminFrame><section className="portal-settings"><SecuritySettings/></section></AdminFrame></AdminGuard>}/>
       <Route path="profile" element={<AdminGuard><AdminFrame><AdminProfile/></AdminFrame></AdminGuard>}/>
       <Route path="*" element={<Navigate to={`/admin/dashboard?lang=${lang}`} replace/>}/>
@@ -62,7 +64,7 @@ function AdminFrame({children}){
   const {user,logout}=useApp(),t=useText(),lang=useLang(),navigate=useNavigate();
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   return <><div className="portal-toolbar"><span className="admin-mode"><ShieldCheck size={17}/>{t('Admin Mode','انتظامی حالت')}</span><nav aria-label={t('Administrator navigation','منتظم کے روابط')}>
-    <Link to={`/admin/dashboard?lang=${lang}`}>{t('Dashboard','انتظامی صفحہ')}</Link><Link to={`/admin/profile?lang=${lang}`}>{t('Administrator profile','منتظم کی تفصیلات')}</Link><Link to={`/admin/settings?lang=${lang}`}>{t('Settings','ترتیبات')}</Link><Link to={`/${lang}`}><ExternalLink size={15}/>{t('View Website','ویب سائٹ دیکھیں')}</Link><button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await logout(`/admin/login?lang=${lang}`);}catch(e){setError(e.message);}finally{setBusy(false);}}}><LogOut size={15}/>{t('Logout','سائن آؤٹ')}</button>
+    <Link to={`/admin/dashboard?lang=${lang}`}>{t('Dashboard','انتظامی صفحہ')}</Link><Link to={`/admin/author-profile?lang=${lang}`}>{t('Author Profile','\u0645\u0635\u0646\u0641 \u06a9\u0627 \u062a\u0639\u0627\u0631\u0641')}</Link><Link to={`/admin/profile?lang=${lang}`}>{t('Administrator profile','منتظم کی تفصیلات')}</Link><Link to={`/admin/settings?lang=${lang}`}>{t('Settings','ترتیبات')}</Link><Link to={`/${lang}`}><ExternalLink size={15}/>{t('View Website','ویب سائٹ دیکھیں')}</Link><button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await logout(`/admin/login?lang=${lang}`);}catch(e){setError(e.message);}finally{setBusy(false);}}}><LogOut size={15}/>{t('Logout','سائن آؤٹ')}</button>
   </nav><span className="portal-user"><bdi>{user.name}</bdi></span></div><ErrorMessage error={error}/>{children}</>;
 }
 function AdminProfile(){

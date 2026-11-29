@@ -115,7 +115,9 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
   app.post('/api/v1/admin/books/:bookId/files/:language',limiter(20,3600000),privateBooks.admission,privateBooks.multipart,privateBooks.upload);
   app.get('/api/v1/admin/books/:bookId/files',privateBooks.list);
   app.get('/api/v1/admin/books/:bookId/files/:fileId/download',privateBooks.download);
+  const isAuthor=row=>row.kind==='pages'&&(row.slug==='about'||row.published_slug==='about');
   async function checkContent(kind,id,data){
+    if(!(kind==='pages'&&data.slug==='about')&&Object.values(data.translations).some(v=>['authorName','qualifications','professionalExperience','literaryContributions','achievements'].some(key=>v[key]!==undefined)))throw fail(400,'Author profile fields belong only to the About page.');
     if(data.paid&&kind!=='articles')throw fail(400,'Only articles can use paid article access');
     if(kind==='articles'&&data.paid&&data.status==='published')for(const v of Object.values(data.translations)){
       const file=v.audioUrl&&audioPath.test(v.audioUrl)?await db.one('narration_uploads',{filename:v.audioUrl.split('/').at(-1),private:1}):null;
@@ -133,35 +135,42 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
   async function getContent(id){const row=await db.one('content',{id});if(!row)throw fail(404,'Content not found');return row;}
   async function saveContent(id,data,actor,action,clearLive=false){
     await db.transaction(async()=>{
-      const row=await getContent(id);if(!clearLive)await checkContent(row.kind,id,data);
+      const row=await getContent(id);if(isAuthor(row)&&data.slug!=='about')throw fail(409,'The author profile uses the protected about address.');if(!clearLive)await checkContent(row.kind,id,data);
       await db.insert('revisions',{id:randomUUID(),content_id:id,snapshot:row.payload,actor_id:actor,created_at:Date.now()});
       const publish=data.status==='published'&&!clearLive;
       await db.update('content',{id},{$set:{slug:data.slug,status:data.status,payload:data,updated_at:Date.now(),published_payload:clearLive?null:publish?data:row.published_payload,published_slug:clearLive?null:publish?data.slug:row.published_slug}});
       await audit(actor,action,id);
     });return view(await getContent(id));
   }
+  app.get('/api/v1/admin/content/pages/about',async(req,res)=>{
+    const rows=await db.many('content',{kind:'pages',$or:[{slug:'about'},{published_slug:'about'}]},{limit:2});
+    if(rows.length>1)throw fail(409,'Multiple About entries need review before the author profile can be edited.');
+    if(!rows.length)return res.status(404).json({error:{code:'AUTHOR_PROFILE_NOT_FOUND',message:'No author profile has been saved yet.'}});
+    res.set('Cache-Control','no-store').json({item:view(rows[0])});
+  });
   app.get('/api/v1/admin/content/:kind',async(req,res)=>{if(!kinds.has(req.params.kind))throw fail(404,'Not found');res.json({items:(await db.many('content',{kind:req.params.kind},{...paging(req),sort:{updated_at:-1}})).map(view)});});
   app.post('/api/v1/admin/content/:kind',async(req,res)=>{
-    if(!kinds.has(req.params.kind))throw fail(404,'Not found');const data=schemas.contentSchema.parse(req.body),id=randomUUID(),now=Date.now();
-    await db.transaction(async()=>{await checkContent(req.params.kind,id,data);await db.insert('content',{id,kind:req.params.kind,slug:data.slug,status:data.status,payload:data,created_at:now,updated_at:now,published_payload:data.status==='published'?data:null,published_slug:data.status==='published'?data.slug:null});await audit(req.user.id,'content.create',id);});
+    if(!kinds.has(req.params.kind))throw fail(404,'Not found');const data=schemas.contentSchemaFor(req.params.kind).parse(req.body),id=randomUUID(),now=Date.now();
+    await db.transaction(async()=>{if(req.params.kind==='pages'&&data.slug==='about'&&await db.one('content',{kind:'pages',$or:[{slug:'about'},{published_slug:'about'}]}))throw fail(409,'An author profile already exists. Edit the existing About page.');await checkContent(req.params.kind,id,data);await db.insert('content',{id,kind:req.params.kind,slug:data.slug,status:data.status,payload:data,created_at:now,updated_at:now,published_payload:data.status==='published'?data:null,published_slug:data.status==='published'?data.slug:null});await audit(req.user.id,'content.create',id);});
     res.status(201).json({item:view(await getContent(id))});
   });
-  app.put('/api/v1/admin/content/:id',async(req,res)=>res.json({item:await saveContent(req.params.id,schemas.contentSchema.parse(req.body),req.user.id,'content.update')}));
+  app.put('/api/v1/admin/content/:id',async(req,res)=>{const row=await getContent(req.params.id);res.json({item:await saveContent(row.id,schemas.contentSchemaFor(row.kind).parse(req.body),req.user.id,'content.update')});});
   app.get('/api/v1/admin/content/:id/preview',async(req,res)=>{
     const row=await getContent(req.params.id);let issues=[];
-    try{const data=schemas.contentSchema.parse({...row.payload,status:'published'});await checkContent(row.kind,row.id,data);}
+    try{const data=schemas.contentSchemaFor(row.kind).parse({...row.payload,status:'published'});await checkContent(row.kind,row.id,data);}
     catch(error){if(error instanceof ZodError)issues=error.issues.map(i=>({path:i.path,message:i.message}));else if(error.status&&error.status<500)issues=[{message:error.message}];else throw error;}
     res.json({item:view(row),live:row.published_payload?publicView(row):null,readiness:{canPublish:!issues.length,issues}});
   });
   for(const action of ['publish','unpublish'])app.post(`/api/v1/admin/content/:id/${action}`,async(req,res)=>{
-    z.object({}).strict().parse(req.body||{});const row=await getContent(req.params.id),data=schemas.contentSchema.parse({...row.payload,status:action==='publish'?'published':'draft'});
+    z.object({}).strict().parse(req.body||{});const row=await getContent(req.params.id),data=schemas.contentSchemaFor(row.kind).parse({...row.payload,status:action==='publish'?'published':'draft'});
     res.json({item:await saveContent(row.id,data,req.user.id,`content.${action}`,action==='unpublish')});
   });
   app.get('/api/v1/admin/content/:id/revisions',async(req,res)=>res.json({items:await db.many('revisions',{content_id:req.params.id},{sort:{created_at:-1},limit:100})}));
   app.post('/api/v1/admin/content/:id/revisions/:revisionId/restore',async(req,res)=>{
     z.object({}).strict().parse(req.body||{});const revisionId=z.string().regex(/^(?:[a-f0-9-]{36}|\d+)$/).parse(req.params.revisionId);
     const revision=await db.one('revisions',{id:revisionId,content_id:req.params.id});if(!revision)throw fail(404,'Revision not found for this content');
-    res.json({item:await saveContent(req.params.id,schemas.contentSchema.parse({...revision.snapshot,status:'draft'}),req.user.id,'content.restore')});
+    const row=await getContent(req.params.id);
+    res.json({item:await saveContent(row.id,schemas.contentSchemaFor(row.kind).parse({...revision.snapshot,...(isAuthor(row)?{slug:'about'}:{}),status:'draft'}),req.user.id,'content.restore')});
   });
   app.get('/api/v1/admin/users',owner,async(req,res)=>res.json({items:(await db.many('users',{}, {...paging(req),sort:{created_at:-1}})).map(publicUser)}));
   app.patch('/api/v1/admin/users/:id/status',owner,async(req,res)=>{

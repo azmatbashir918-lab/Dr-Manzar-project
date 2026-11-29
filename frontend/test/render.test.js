@@ -30,7 +30,7 @@ test('English homepage preserves reference sections and links to real routes', (
 });
 test('Urdu homepage has translated sections and locale-preserving navigation', () => {
   const html = render(pages.Home, { lang: 'ur' });
-  assert.ok(html.includes('ڈاکٹر منظر الحق'));
+  assert.ok(html.includes('جراح منظر الحق'));
   assert.ok(html.includes('نمایاں کتابیں'));
   assert.ok(html.includes('href="/ur/books"'));
   assert.ok(html.includes('href="/ur/sign-in?next='));

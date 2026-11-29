@@ -8,7 +8,7 @@ async function login(context,role='reader'){
 }
 async function audit(page,route,width,records){
   await page.setViewportSize({width,height:900});await page.goto('/ur/'+route);await expect(page.locator('main')).toBeVisible();await expect(page.locator('.loading')).toHaveCount(0);await page.evaluate(()=>document.fonts.ready);
-  await expect(page.locator('html')).toHaveAttribute('lang','ur');await expect(page.locator('html')).toHaveAttribute('dir','rtl');await expect(page).toHaveTitle(page.url().includes('/admin/')?/انتظامی مرکز/:/ڈاکٹر منظر الحق/);
+  await expect(page.locator('html')).toHaveAttribute('lang','ur');await expect(page.locator('html')).toHaveAttribute('dir','rtl');await expect(page).toHaveTitle(page.url().includes('/admin/')?/انتظامی مرکز/:/جراح منظر الحق/);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}/${route}: horizontal overflow`).toBe(true);
   const text=await page.locator('body').innerText();
   for(const english of ['LITERARY LIBRARY','URDU & ENGLISH','LITERARY WORK','PREVIEW','Newest first','All Books','My orders','Draft preview','Sign in to buy'])expect(text,`${route}: untranslated ${english}`).not.toContain(english);

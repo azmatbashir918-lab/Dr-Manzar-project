@@ -1,3 +1,5 @@
+import {AuthorProvider} from './author-context';
+import './author-editor.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useParams, useLocation } from 'react-router-dom';
@@ -33,4 +35,4 @@ function PreferredLanguageRedirect(){
 }
 function PublicAlias({path}){const location=useLocation();return <Navigate to={`/${preferredLanguage()}/${path}${location.search}`} replace/>;}
 function LegacyAdmin(){const {lang}=useParams(),location=useLocation(),params=new URLSearchParams(location.search);params.set('lang',lang==='ur'?'ur':'en');return <Navigate to={`/admin/dashboard?${params}`} replace/>;}
-createRoot(document.getElementById('root')).render(<BrowserRouter><AppProvider><Routes><Route path="/" element={<PreferredLanguageRedirect/>}/><Route path="/login" element={<PublicAlias path="login"/>}/><Route path="/account" element={<PublicAlias path="account"/>}/><Route path="/admin/*" element={<AdminPortal/>}/><Route path="/:lang/admin/*" element={<LegacyAdmin/>}/><Route path="/:lang/*" element={<LocalWebsite/>}/></Routes></AppProvider></BrowserRouter>);
+createRoot(document.getElementById('root')).render(<BrowserRouter><AppProvider><AuthorProvider><Routes><Route path="/" element={<PreferredLanguageRedirect/>}/><Route path="/login" element={<PublicAlias path="login"/>}/><Route path="/account" element={<PublicAlias path="account"/>}/><Route path="/admin/*" element={<AdminPortal/>}/><Route path="/:lang/admin/*" element={<LegacyAdmin/>}/><Route path="/:lang/*" element={<LocalWebsite/>}/></Routes></AuthorProvider></AppProvider></BrowserRouter>);
