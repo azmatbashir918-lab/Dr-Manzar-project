@@ -12,6 +12,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    if(data?.error?.code==='TEST_ACCESS_REQUIRED'){
+      window.location.assign('/api/v1/testing-access');
+      const error=new Error('Tester access required');error.status=401;error.code='TEST_ACCESS_REQUIRED';throw error;
+    }
     if(response.status===401&&!/^\/auth\/(login|logout|admin\/login|mfa\/verify|mfa\/setup)(\?|$)/.test(path))window.dispatchEvent(new Event('manzar-session-expired'));
     const detail = data?.error?.issues?.map(i => `${i.path?.join('.') || 'Content'}: ${i.message}`).join(' · ');
     const error = new Error(detail || data?.error?.message || 'The server is temporarily unavailable.');

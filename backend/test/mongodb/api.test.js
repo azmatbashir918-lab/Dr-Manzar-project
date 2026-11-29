@@ -32,7 +32,7 @@ async function fixture(t,options={}){
   const name='test_manzar_'+randomUUID().replaceAll('-',''),db=await openDatabase({client,name}),root=await mkdtemp(join(tmpdir(),'manzar-mongo-'));
   const mail=[],config={origin:'http://localhost:5173',mfaKey:randomBytes(32),disableRateLimits:true,privateBookDirectory:join(root,'books'),coverDirectory:join(root,'covers'),audioDirectory:join(root,'audio'),audioWorkDirectory:join(root,'work'),webhookSecret:secret,...options};
   if(options.serveFrontend){config.frontendDirectory=join(root,'web');await mkdir(config.frontendDirectory);await writeFile(join(config.frontendDirectory,'index.html'),'<html>React shell</html>');await writeFile(join(config.frontendDirectory,'asset.js'),'/* built asset */');}
-  const access=config.privateTesting?{Authorization:'Basic '+Buffer.from(config.testAccessUser+':'+config.testAccessPassword).toString('base64')}:{};
+  let access={};
   let n=0;
   for(const role of ['owner','editor','reader','other'])await db.insert('users',{id:randomUUID(),email:role+'@example.com',name:role,password_hash:encoded,role:role==='other'?'reader':role,verified:1,suspended:0,language:'en',profile:{},marketing:0,consent_at:null,terms_version:'1.1',created_at:Date.now()});
   const checkoutSessions=new Map();
@@ -42,9 +42,14 @@ async function fixture(t,options={}){
     return checkoutSessions.get(idempotencyKey);
   }}}}}).listen(0,'127.0.0.1');
   await once(server,'listening');const base=`http://127.0.0.1:${server.address().port}/api/v1`;
+  if(config.privateTesting){
+    const gate=await fetch(base+'/testing-access',{method:'POST',redirect:'manual',headers:{Origin:config.origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:config.testAccessUser,password:config.testAccessPassword})});
+    assert.equal(gate.status,303);access={cookie:gate.headers.get('set-cookie').split(';')[0]};
+  }
+
   t.after(async()=>{await new Promise(done=>server.close(done));if(!name.startsWith('test_manzar_'))throw Error('Unsafe DB cleanup');await db.database.dropDatabase();const delta=relative(resolve(tmpdir()),resolve(root));if(!delta||delta.startsWith('..')||isAbsolute(delta)||!delta.startsWith('manzar-mongo-'))throw Error('Unsafe file cleanup');await rm(root,{recursive:true,force:true});});
   async function api(path,{method='GET',body,actor,csrf=true,raw=false,headers={}}={}){
-    const res=await fetch((path.startsWith('/api/')?base.replace('/api/v1',''):base)+path,{method,headers:{...access,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(actor?{cookie:actor.cookie,...(csrf?{'x-csrf-token':actor.csrfToken}:{})}:{}),...headers},body:body instanceof FormData?body:body?JSON.stringify(body):undefined});
+    const res=await fetch((path.startsWith('/api/')?base.replace('/api/v1',''):base)+path,{method,headers:{...access,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(actor?{cookie:[access.cookie,actor.cookie].filter(Boolean).join('; '),...(csrf?{'x-csrf-token':actor.csrfToken}:{})}:{}),...headers},body:body instanceof FormData?body:body?JSON.stringify(body):undefined});
     if(raw)return res;return{status:res.status,data:res.status===204?null:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0],headers:res.headers};
   }
   async function primary(role){return api('/auth/login',{method:'POST',body:{email:role+'@example.com',password}});}
@@ -82,7 +87,7 @@ async function fixture(t,options={}){
   const library=()=>api('/library',{actor:reader});
   const link=(id,actor=reader,csrf=true)=>api(`/library/${id}/download-links`,{method:'POST',body:{},actor,csrf});
   async function paid(){const s=await sale(),orderId=await checkout(s.item);assert.equal(await webhook(await event(orderId)),200);return{...s,orderId};}
-  return{db,config,root,mail,api,primary,login,reader,other,staff,draft,book,pdf,upload,edition,save,sale,checkout,event,refund,webhook,library,link,paid,base,checkoutSessions};
+  return{db,config,root,mail,api,primary,login,reader,other,staff,draft,book,pdf,upload,edition,save,sale,checkout,event,refund,webhook,library,link,paid,base,checkoutSessions,access};
 }
 
 test('featured books persist through publishing and public filters never expose drafts or private file ids',async t=>{
@@ -198,22 +203,44 @@ test('paid article publishing requires price, full text and private narration',a
 
 test('Render private gate protects frontend and API; health and signed webhook remain reachable',async t=>{
   const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password',serveFrontend:true});
-  const root=f.base.replace('/api/v1',''),authorization='Basic '+Buffer.from('reviewer:private-testing-long-password').toString('base64');
-  assert.equal((await fetch(root+'/en/books')).status,401);
+  const root=f.base.replace('/api/v1',''),cookie=f.access.cookie;
+  assert.equal((await fetch(root+'/en/books',{redirect:'manual'})).status,303);
   const health=await fetch(f.base+'/health');assert.equal(health.status,200);
   assert.deepEqual(await health.json(),{status:'ok'});
   assert.equal(health.headers.get('cache-control'),'no-store');
   assert.equal(health.headers.get('www-authenticate'),null);
   for(const path of ['/content/books','/users/me','/admin/content/books','/health/','/HEALTH','/health/extra'])assert.equal((await fetch(f.base+path)).status,401,path);
   for(const method of ['HEAD','POST','PUT','PATCH','DELETE'])assert.equal((await fetch(f.base+'/health',{method})).status,401,method);
-  assert.equal((await fetch(f.base+'/orders',{headers:{authorization}})).status,401);
-  assert.equal((await fetch(f.base+'/admin/content/books',{headers:{authorization}})).status,401);
+  assert.equal((await fetch(f.base+'/orders',{headers:{cookie}})).status,401);
+  assert.equal((await fetch(f.base+'/admin/content/books',{headers:{cookie}})).status,401);
   assert.equal((await fetch(root+'/healthz')).status,200);
-  const page=await fetch(root+'/ur/books',{headers:{authorization}});assert.equal(page.status,200);assert.match(await page.text(),/React shell/);assert.match(page.headers.get('x-robots-tag'),/noindex/);
-  assert.equal((await fetch(root+'/asset.js',{headers:{authorization}})).status,200);
-  assert.equal((await fetch(f.base+'/unknown',{headers:{authorization}})).status,404);
+  const page=await fetch(root+'/ur/books',{headers:{cookie}});assert.equal(page.status,200);assert.match(await page.text(),/React shell/);assert.match(page.headers.get('x-robots-tag'),/noindex/);
+  assert.equal((await fetch(root+'/asset.js',{headers:{cookie}})).status,200);
+  assert.equal((await fetch(f.base+'/unknown',{headers:{cookie}})).status,404);
   assert.equal((await f.api('/auth/login',{method:'POST',body:{email:'reader@example.com',password}})).headers.get('set-cookie').includes('Secure'),true);
   assert.equal(await f.webhook({id:'evt_invalid',type:'unknown',data:{object:{}}},true),400);
+});
+
+test('tester access uses a separate secure cookie, rejects CSRF/tampering and never challenges Basic auth',async t=>{
+  const f=await fixture(t,{privateTesting:true,production:true,testAccessUser:'reviewer',testAccessPassword:'private-testing-long-password',serveFrontend:true});
+  const request=(path,options={})=>fetch(f.base+path,{redirect:'manual',...options});
+  const denied=await request('/content/books');assert.equal(denied.status,401);assert.equal(denied.headers.get('www-authenticate'),null);assert.equal((await denied.json()).error.code,'TEST_ACCESS_REQUIRED');
+  const page=await request('/testing-access');assert.equal(page.status,200);const html=await page.text();assert.ok(!html.includes(f.config.testAccessPassword));assert.ok(!html.includes('<script'));
+  const body=new URLSearchParams({username:'reviewer',password:f.config.testAccessPassword});
+  for(const origin of [undefined,'https://evil.example'])assert.equal((await request('/testing-access',{method:'POST',headers:{...(origin?{Origin:origin}:{})},body})).status,403);
+  const wrong=await request('/testing-access',{method:'POST',headers:{Origin:f.config.origin},body:new URLSearchParams({username:'reviewer',password:'incorrect'})});assert.equal(wrong.status,401);assert.equal(wrong.headers.get('www-authenticate'),null);
+  const login=await request('/testing-access',{method:'POST',headers:{Origin:f.config.origin},body});assert.equal(login.status,303);
+  const raw=login.headers.get('set-cookie');for(const attribute of ['__Host-manzar_testing=','HttpOnly','Secure','SameSite=Lax','Path=/'])assert.ok(raw.includes(attribute),attribute);assert.ok(!raw.includes(f.config.testAccessPassword));
+  const cookie=raw.split(';')[0];assert.equal((await request('/content/books',{headers:{cookie}})).status,200);
+  assert.equal((await request('/orders',{headers:{cookie}})).status,401);
+  const actor=await f.staff();assert.equal((await f.api('/admin/users',{actor})).status,200);
+  assert.equal((await f.api('/users/me',{method:'PATCH',actor:f.reader,csrf:false,body:{name:'No CSRF'}})).status,403);
+  assert.equal((await request('/content/books',{headers:{cookie:cookie+'bad'}})).status,401);
+  const now=Date.now;try{Date.now=()=>now()+4*60*60*1000+1;assert.equal((await request('/content/books',{headers:{cookie}})).status,401);}finally{Date.now=now;}
+
+  assert.equal((await request('/content/books',{headers:{Authorization:'Basic '+Buffer.from('reviewer:'+f.config.testAccessPassword).toString('base64')}})).status,401);
+  assert.equal((await request('/testing-access/logout',{method:'POST',headers:{Origin:'https://evil.example',cookie}})).status,403);
+  const logout=await request('/testing-access/logout',{method:'POST',headers:{Origin:f.config.origin,cookie}});assert.equal(logout.status,204);assert.match(logout.headers.get('set-cookie'),/Expires=Thu, 01 Jan 1970/);
 });
 
 test('public health fails safely with 503 and recovers without opening protected APIs',async t=>{

@@ -1,14 +1,9 @@
-
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/api/v1/:path*",
-      "destination": "https://manzar-dev-backend.onrender.com/api/v1/:path*"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "src": "/(.*)",
+      "dest": "https://manzar-dev-backend.onrender.com/$1"
     }
   ]
 }
