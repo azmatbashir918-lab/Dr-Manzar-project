@@ -16,6 +16,7 @@ import './admin-portal.css';
 import './brand.css';
 import './english-ornate.css';
 import './english-public.css';
+import './urdu-library.css';
 import {AdminPortal,preferredLanguage} from './admin-portal';
 function LocalWebsite() {
   const { lang } = useParams();
