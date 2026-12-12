@@ -1,4 +1,5 @@
 // Stored category keys stay unchanged so filtering and existing content remain compatible.
+export const siteTerminology={en:{blogs:'Blogs',videos:'Travelogues',about:'About the Author'},ur:{blogs:'برقی صحافت',videos:'متحرک تصاویر',about:'تعارفِ مصنف'}};
 const labels={Novels:'ناول',Novel:'ناول',Essays:'مضامین',Essay:'مضمون',Travel:'سفرنامے','Social & Culture':'معاشرہ اور ثقافت',Literature:'ادب',Humour:'مزاح',Humor:'مزاح',Culture:'ثقافت',Society:'معاشرہ',Personal:'ذاتی',Poetry:'شاعری',History:'تاریخ',draft:'مسودہ',published:'شائع شدہ',archived:'محفوظ شدہ',owner:'مالک',editor:'مدیر',reader:'قاری',contact:'عمومی رابطہ',speaking:'دعوتِ خطاب',new:'نیا',closed:'بند',pending:'تصدیق کا منتظر',paid:'ادا شدہ',failed:'ادائیگی نامکمل',refunded:'رقم واپس',partially_refunded:'جزوی رقم واپس'};
 const categoryAliases={ghazal:'غزل',ghazals:'غزلیں',fiction:'افسانہ',biography:'سوانح',autobiography:'خودنوشت'};
 export const localizedLabel=(value,lang)=>lang==='ur'?(labels[value]||categoryAliases[value?.toLowerCase()]||Object.entries(labels).find(([key])=>key.toLowerCase()===value?.toLowerCase())?.[1]||value):value;
