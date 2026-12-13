@@ -54,3 +54,30 @@ test('account, auth, library, order and staff pages remain usable on phones in b
   expect(ownerState).toBeTruthy();await context.clearCookies();await context.addCookies(ownerState.cookies);
   for(const route of ['admin?section=books','admin?section=blogs','admin?section=users']){await page.goto(`/en/${route}`);await ready(page);await expect(page.locator('.admin-main')).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route).toBe(true);await capture(page,'phone-'+route.replaceAll('?','-').replaceAll('=','-'));}
 });
+
+test('private PDF draft action enables Urdu upload and persists the attached edition',async({page,context})=>{
+  const {createRequire}=await import('node:module');
+  const {PDFDocument}=createRequire(new URL('../../../backend/package.json',import.meta.url))('pdf-lib');
+  await login(context,'owner');
+  await page.goto('/admin/dashboard?section=books&lang=en');
+  const save=page.getByRole('button',{name:'Save draft to enable PDF upload'});
+  await save.click();
+  await expect(page.getByText('Enter a book title in English or Urdu before saving.')).toBeVisible();
+  await page.locator('.language-tabs button').last().click();
+  await page.getByRole('textbox',{name:'Title',exact:true}).fill('کتاب کا تجربہ');
+  await page.locator('[name=slug]').fill('qa-urdu-pdf');
+  await save.click();
+  const chooser=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Upload private PDF'}).click();
+  const pdf=await PDFDocument.create();pdf.addPage();
+  await (await chooser).setFiles({name:'edition.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await expect(page.locator('.private-file')).toContainText('Attached');
+  const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/admin/content/'));
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  const response=await saved;
+  expect(response.ok()).toBeTruthy();
+  expect((await response.json()).item.digitalFileIds.ur).toBeTruthy();
+  await page.reload();
+  await page.locator('.entry').filter({hasText:'qa-urdu-pdf'}).first().click();
+  await expect(page.locator('.private-file')).toContainText('Attached');
+});

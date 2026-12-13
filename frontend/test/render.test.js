@@ -69,7 +69,7 @@ test('dedicated admin sign in reuses authentication without public registration'
 });
 test('owner workspace exposes real draft, cover, narration and private-PDF controls', () => {
   const html = render(admin.Admin, { user: { id: 'staff', name: 'Staff', role: 'owner' } });
-  for (const label of ['New draft', 'Save draft', 'Preview', 'Revisions', 'Upload cover', 'Upload private PDF', 'Upload MP3, WAV or M4A']) assert.ok(html.includes(label), label);
+  for (const label of ['New draft', 'Save draft', 'Preview', 'Revisions', 'Upload cover', 'Save draft to enable PDF upload', 'Upload MP3, WAV or M4A']) assert.ok(html.includes(label), label);
   assert.ok(html.includes('Readers')); assert.ok(html.includes('Orders'));
 });
 
