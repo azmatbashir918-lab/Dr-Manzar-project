@@ -45,8 +45,25 @@
       "destination": "https://manzar-dev-backend.onrender.com/robots.txt"
     },
     {
-      "source": "/:path*",
+      "source": "/en/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ur/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/account",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "trailingSlash": false
 }
