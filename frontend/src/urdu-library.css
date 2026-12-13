@@ -180,3 +180,77 @@ html[lang="ur"] .site-shell .catalogue-toolbar {
 @media (min-width: 1000px) and (max-height: 800px) {
   html[lang="ur"] .site-shell .featured-carousel .book-cover-link {width: min(100%, 15vh)}
 }
+
+/* Urdu home: position the light independently of the text box so its edges
+   reach transparency inside the illustration, including on narrow screens. */
+html[lang="ur"] .area-home .hero-copy {position: relative; isolation: isolate; background: none}
+html[lang="ur"] .area-home .hero-copy::before {
+  content: ""; position: absolute; inset: -24% -17%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse closest-side, #fff1d8 38%, #fae5bfed 67%, #f8dfb880 82%, transparent 100%);
+}
+html[lang="ur"] .area-home .hero-content h1 {font-size: clamp(2.9rem, 5.65vh, 4.25rem); line-height: 1.65}
+html[lang="ur"] .area-home .hero-copy .literary-ornament {display: flex; margin: .45rem auto 0; color: #97601b}
+html[lang="ur"] .area-home .site-header {
+  background: url('/images/ornate/corner.svg') left top / min(7vw, 5.5rem) auto no-repeat,
+    url('/images/ornate/corner-tr.svg') right top / min(7vw, 5.5rem) auto no-repeat,
+    linear-gradient(100deg,#321a0cf2,#482712f2,#2c160bf5),
+    url('/images/sunlit/antique-bookshelf.webp') center 80% / cover;
+}
+html[lang="ur"] .area-home .main-nav a.active {
+  border: 3px double #e8b859; border-radius: .9rem .2rem;
+  background: #512b11; box-shadow: 0 0 0 1px #613a18;
+}
+html[lang="ur"] .area-home .language-switch {
+  display: inline-flex; align-items: center; direction: ltr; gap: .35em;
+  padding: 0 0 0 .4em; border: 1px solid #e4b964; border-radius: 1em; overflow: hidden;
+}
+html[lang="ur"] .area-home .language-switch::after {
+  content: "اردو" / ""; font-family: inherit; padding: .1em .45em;
+  background: #f0c76d; color: #321a0c;
+}
+html[lang="ur"] .area-home .library-statistics {
+  border: 3px double #a66c26; border-radius: 2% 9% / 45% 18%;
+  background: url('/images/sunlit/flourish.svg') left center / auto 55% no-repeat,
+    url('/images/sunlit/flourish.svg') right center / auto 55% no-repeat,
+    #fae7c4 url('/images/sunlit/parchment.svg');
+}
+html[lang="ur"] .area-home #featured-books {
+  background: transparent; outline: none; border-color: transparent; box-shadow: none;
+}
+html[lang="ur"] .area-home .featured-carousel-frame {position: relative; margin-inline: auto}
+html[lang="ur"] .area-home .book-cover img {object-fit: contain}
+html[lang="ur"] .area-home .featured-carousel .book-cover {box-shadow: 3px 7px 9px #512e1445, 1px 2px 2px #3d200b55}
+html[lang="ur"] .area-home .library-hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 35% 40%, #ffdd8c 1px, transparent 2px),
+    radial-gradient(circle at 70% 75%, #fff1bf 1px, transparent 2px);
+}
+@media (min-width: 1000px) {
+  html[lang="ur"] .area-home .featured-carousel-frame {max-width: min(100%, 127vh); padding-inline: 3.3rem}
+  html[lang="ur"] .area-home .featured-carousel .book-cover-link {width: min(100%, 21vh)}
+  html[lang="ur"] .area-home .carousel-navigation > button {
+    position: absolute; top: calc(50% - 2.2rem); background: #61360f; color: #ffedbd;
+    border: 2px solid #d7a43b; border-radius: 50%;
+  }
+  html[lang="ur"] .area-home .carousel-previous {inset-inline-start: 0}
+  html[lang="ur"] .area-home .carousel-next {inset-inline-end: 0}
+  html[lang="ur"] .area-home .carousel-navigation:has(.carousel-indicators button:only-child) {min-height: 0; height: 0}
+  html[lang="ur"] .area-home .carousel-indicators:has(button:only-child) {visibility: hidden}
+}
+@media (min-width: 1000px) and (max-height: 800px) {
+  html[lang="ur"] .area-home .featured-carousel .book-cover-link {width: min(100%,18vh)}
+}
+html[lang="ur"] .area-home .library-hero::before {z-index: 1}
+@media (prefers-reduced-motion: no-preference) {
+  html[lang="ur"] .area-home .library-hero::before {animation: ur-home-motes 12s ease-in-out infinite alternate}
+  @keyframes ur-home-motes {to {transform: translate(6px,-8px)}}
+}
+@media (min-width: 1000px) {
+  html[lang="ur"] .area-home .carousel-navigation .icon-button:disabled {
+    background: #664426; color: #ffe4a8; opacity: .8;
+  }
+}
+@media (min-width: 1000px) and (max-height: 800px) {
+  html[lang="ur"] .area-home .library-statistics {padding-block: .25rem}
+  html[lang="ur"] .area-home #featured-books {padding-bottom: .25rem}
+}
