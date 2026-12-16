@@ -40,7 +40,7 @@ const contentBase = z.object({
   digitalFileIds: z.object({ en: z.uuid().optional(), ur: z.uuid().optional() }).strict().optional(),
 }).strict();
 function validateContent(v, ctx, kind) {
-  if (v.status === 'published' && !(kind === 'pages' && v.slug === 'about')) {
+  if (v.status === 'published' && kind !== 'books' && !(kind === 'pages' && v.slug === 'about')) {
     for (const [lang, translation] of Object.entries(v.translations)) {
       if (translation && !translation.audioUrl) ctx.addIssue({ code: 'custom', path: ['translations', lang, 'audioUrl'], message: 'Narration is required to publish this language' });
     }
@@ -54,6 +54,7 @@ function validateContent(v, ctx, kind) {
 }
 export const contentSchema = contentBase.superRefine((v,ctx)=>validateContent(v,ctx));
 const pagesSchema = contentBase.superRefine((v,ctx)=>validateContent(v,ctx,'pages'));
-export const contentSchemaFor = kind => kind === 'pages' ? pagesSchema : contentSchema;
+const booksSchema = contentBase.superRefine((v,ctx)=>validateContent(v,ctx,'books'));
+export const contentSchemaFor = kind => kind === 'books' ? booksSchema : kind === 'pages' ? pagesSchema : contentSchema;
 export const enquiry = z.object({ name: text(120), email, kind: z.enum(['contact', 'speaking']),
   message: text(5000), language: locale.default('ur') }).strict();

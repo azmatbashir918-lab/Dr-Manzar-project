@@ -1056,6 +1056,21 @@ test('complete startup reports real scoped-permission and duplicate-index failur
 });
 
 
+test('books preview and publish without narration in either language and still validate supplied audio',async t=>{
+  const f=await fixture(t),actor=await f.staff(),item=await f.book(actor);
+  const translations={en:{title:'English book'},ur:{title:'اردو کتاب'}};
+  const route='/admin/content/'+item.id;
+  assert.equal((await f.save(item,actor,{translations})).status,200);
+  assert.equal((await f.api(route+'/preview',{actor})).data.readiness.canPublish,true);
+  assert.equal((await f.api(route+'/publish',{actor,method:'POST',body:{}})).status,200);
+  const live=(await f.api('/content/books/'+item.slug)).data.item;
+  for(const lang of ['en','ur'])assert.equal(live.translations[lang].audioUrl,undefined);
+  translations.en.audioUrl='https://example.com/en.mp3';
+  assert.equal((await f.save(item,actor,{translations,status:'published'})).status,200);
+  translations.en.audioUrl='invalid';
+  assert.equal((await f.save(item,actor,{translations,status:'published'})).status,400);
+});
+
 test('author profile reuses the About record with scoped bilingual fields, optional narration and protected publication',async t=>{
  const f=await fixture(t),owner=await f.staff(),editor=await f.staff('editor');
  assert.equal((await f.api('/admin/content/pages/about')).status,401);assert.equal((await f.api('/admin/content/pages/about',{actor:f.reader})).status,403);
@@ -1067,7 +1082,7 @@ test('author profile reuses the About record with scoped bilingual fields, optio
  assert.equal((await f.api(`/admin/content/${item.id}/preview`,{actor:owner})).data.readiness.canPublish,true);
  assert.equal((await f.save(item,owner,{slug:'accidentally-renamed'})).status,409);
  assert.equal((await f.api('/admin/content/pages',{actor:owner,method:'POST',body:content})).status,409);
- for(const [kind,slug] of [['books','about'],['articles','about'],['pages','privacy']])assert.equal((await f.api('/admin/content/'+kind,{actor:owner,method:'POST',body:{slug,status:'published',translations:{en:{title:'Unrelated',body:'Narration remains required'}}}})).status,400);
+ for(const [kind,slug] of [['blogs','about'],['articles','about'],['pages','privacy']])assert.equal((await f.api('/admin/content/'+kind,{actor:owner,method:'POST',body:{slug,status:'published',translations:{en:{title:'Unrelated',body:'Narration remains required'}}}})).status,400);
  assert.equal((await f.api('/admin/content/books',{actor:owner,method:'POST',body:{...f.draft(),translations:content.translations}})).status,400);
  assert.equal((await f.api(`/admin/content/${item.id}/publish`,{actor:owner,method:'POST',body:{}})).status,200);
  let live=(await f.api('/content/pages/about')).data.item;assert.equal(live.translations.en.authorName,'English Author');assert.equal(live.translations.en.professionalExperience,'Clinical practice');assert.equal(live.translations.ur.body,'Urdu biography');

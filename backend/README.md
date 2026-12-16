@@ -101,7 +101,7 @@ Profile fields: `profile: {country,city,phone,interests: []}`. Email/role/status
 | GET | `/admin/audit` | Owner |
 | GET | `/admin/orders` | Owner |
 
-Kinds: `books`, `articles`, `pages`, `videos`. Drafts do not appear publicly. Content is **plain text**, not trusted HTML. Narration URL is mandatory for every translation included in a published item. Both translations are supported but missing translations remain absent; React must explain availability. HTTPS media URLs are references only; this release does not fetch or scan remote assets.
+Kinds: `books`, `articles`, `pages`, `videos`. Drafts do not appear publicly. Content is **plain text**, not trusted HTML. Narration is optional for books and the About author profile. Other published content requires narration for each included translation. Both translations are supported but missing translations remain absent; React must explain availability. HTTPS media URLs are references only; this release does not fetch or scan remote assets.
 
 Example `POST /admin/content/books`:
 
@@ -118,7 +118,7 @@ Example `POST /admin/content/books`:
 }
 ```
 
-For publication add `audioUrl` to each translation. It accepts an external HTTPS URL or the relative API path of an existing narration upload with matching language. Optional top-level `coverUrl`, `videoUrl`, `priceMinor` (integer minor currency units), `currency`, `digitalAvailable` and `digitalFileIds` are supported. `coverUrl` accepts either an external HTTPS URL or the relative API path of an existing uploaded cover. Digital publication requires a price/currency and at least one valid private PDF edition. Payments remain test-only; verified purchases unlock protected customer downloads. Search is basic literal matching over the live bilingual JSON, not linguistic/full-text ranking. Revision restore is implemented; scheduled publishing remains pending.
+For content requiring narration, add `audioUrl` to each translation before publication. It accepts an external HTTPS URL or the relative API path of an existing narration upload with matching language. Optional top-level `coverUrl`, `videoUrl`, `priceMinor` (integer minor currency units), `currency`, `digitalAvailable` and `digitalFileIds` are supported. `coverUrl` accepts either an external HTTPS URL or the relative API path of an existing uploaded cover. Digital publication requires a price/currency and at least one valid private PDF edition. Payments remain test-only; verified purchases unlock protected customer downloads. Search is basic literal matching over the live bilingual JSON, not linguistic/full-text ranking. Revision restore is implemented; scheduled publishing remains pending.
 
 ## Publishing workflow (implemented, API only)
 
