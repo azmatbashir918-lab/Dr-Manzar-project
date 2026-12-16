@@ -1,20 +1,18 @@
 import multer from 'multer';
 import { Worker } from 'node:worker_threads';
-import { randomUUID, createHash } from 'node:crypto';
-import { resolve, extname } from 'node:path';
-import { mkdir, writeFile, unlink } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { resolve, extname, basename } from 'node:path';
+import { mkdir, unlink } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { existsSync, createWriteStream } from 'node:fs';
 import { transaction } from './db.js';
 
-export const BOOK_MAX_BYTES = 50 * 1024 * 1024;
+export const BOOK_MAX_BYTES = 150 * 1024 * 1024;
 const fail = (status, message) => Object.assign(new Error(message), { status });
-export function validatePdf(buffer) {
-  if (!/^%PDF-1\.[0-9]|^%PDF-2\.0/.test(buffer.toString('ascii', 0, 8)) || !buffer.subarray(-1024).includes(Buffer.from('%%EOF'))) {
-    return Promise.reject(fail(422, 'File is not a complete PDF'));
-  }
+function validatePdf(path) {
   return new Promise((resolveResult, reject) => {
     const worker = new Worker(new URL('./pdf-validation-worker.js', import.meta.url), {
-      workerData: buffer, resourceLimits: { maxOldGenerationSizeMb: 256 },
+      workerData: path, resourceLimits: { maxOldGenerationSizeMb: 256 },
     });
     const timer = setTimeout(() => { worker.terminate(); reject(fail(422, 'PDF validation exceeded its processing limit')); }, 15000);
     worker.once('message', result => {
@@ -29,7 +27,25 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
   const root = resolve(directory || 'data/private-books');
   const metadata = row => ({ id: row.id, bookId: row.book_id, language: row.language, mimeType: 'application/pdf',
     bytes: row.bytes, pageCount: row.page_count, sha256: row.sha256, createdAt: row.created_at });
-  const parse = multer({ storage: multer.memoryStorage(), limits: { fileSize: BOOK_MAX_BYTES, files: 1, fields: 0, parts: 2 },
+  // Stream into private storage. No database reference exists until validation succeeds.
+  const disk = {
+    _handleFile(req, file, done) {
+      const path = resolve(root, randomUUID() + '.pdf');
+      const output = createWriteStream(path, { flags: 'wx', mode: 0o600 });
+      pipeline(file.stream, output).then(
+        () => done(null, { path, size: output.bytesWritten }),
+        async error => {
+          if (error.code !== 'EEXIST') await unlink(path).catch(() => {});
+          done(error);
+        }
+      );
+    },
+    _removeFile(req, file, done) {
+      unlink(file.path).then(() => done(null), done);
+    },
+  };
+  // Busboy fires its size limit event at equality, so allow the last legal byte.
+  const parse = multer({ storage: disk, limits: { fileSize: BOOK_MAX_BYTES + 1, files: 1, fields: 0, parts: 2 },
     fileFilter(req, file, next) {
       if (file.mimetype !== 'application/pdf' || extname(file.originalname).toLowerCase() !== '.pdf') return next(fail(415, 'Upload a PDF with matching filename and application/pdf content type'));
       next(null, true);
@@ -46,28 +62,30 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
     req.releaseBookSlot = () => { if (!released) { active--; released = true; } };
     res.once('finish', req.releaseBookSlot);
     res.once('close', () => { if (!req.validatingBook) req.releaseBookSlot(); });
+    await mkdir(root, { recursive: true, mode: 0o700 });
     next();
   }
   function multipart(req, res, next) {
     if (!req.is('multipart/form-data')) return next(fail(415, 'Use multipart/form-data with one document file'));
     parse(req, res, error => {
       if (error instanceof multer.MulterError) return next(fail(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400,
-        error.code === 'LIMIT_FILE_SIZE' ? 'Book exceeds the 50 MiB limit' : 'Upload one document and no additional fields'));
+        error.code === 'LIMIT_FILE_SIZE' ? 'Book exceeds the 150 MiB limit' : 'Upload one document and no additional fields'));
       next(error);
     });
   }
   async function upload(req, res) {
-    if (!req.file?.buffer.length) throw fail(400, 'A non-empty PDF is required');
+    if (!req.file) throw fail(400, 'A non-empty PDF is required');
     req.validatingBook = true;
-    let path, stored = false;
+    const { path, size: bytes } = req.file;
+    const filename = basename(path), id = filename.slice(0, -4);
+    let stored = false, uploaded = false;
     try {
-      const { pageCount } = await validatePdf(req.file.buffer);
+      if (bytes > BOOK_MAX_BYTES) throw fail(413, 'Book exceeds the 150 MiB limit');
+      if (!bytes) throw fail(400, 'A non-empty PDF is required');
+      const { pageCount, sha256 } = await validatePdf(path);
       if (res.destroyed) throw fail(400, 'Upload cancelled');
-      const id = randomUUID(), filename = `${id}.pdf`, bytes = req.file.buffer.length;
-      const sha256 = createHash('sha256').update(req.file.buffer).digest('hex');
-      await mkdir(root, { recursive: true }); path = resolve(root, filename);
-      await writeFile(path, req.file.buffer, { flag: 'wx', mode: 0o600 });
       await storage?.put('books',filename,path);
+      uploaded = Boolean(storage);
       await transaction(db, async () => {
         await db.insert('private_book_files',{id,book_id:req.params.bookId,language:req.params.language,filename,bytes,page_count:pageCount,sha256,uploaded_by:req.user.id,created_at:Date.now()});
         await audit(req.user.id, 'book.file.upload', id);
@@ -77,7 +95,7 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
     } finally {
       if (path && !stored) {
         await unlink(path).catch(() => {});
-        await storage?.remove('books',path.split(/[\\/]/).at(-1)).catch(() => {});
+        if (uploaded) await storage.remove('books',filename).catch(() => {});
       }
       req.validatingBook = false; req.releaseBookSlot();
     }

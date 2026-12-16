@@ -68,7 +68,9 @@ test('private PDF draft action enables Urdu upload and persists the attached edi
   await page.locator('[name=slug]').fill('qa-urdu-pdf');
   await save.click();
   const chooser=page.waitForEvent('filechooser');
-  await page.getByRole('button',{name:'Upload private PDF'}).click();
+  const picker=page.getByLabel('Upload private PDF',{exact:true});
+  await expect(picker).toBeVisible();
+  await picker.click();
   const pdf=await PDFDocument.create();pdf.addPage();
   await (await chooser).setFiles({name:'edition.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
   await expect(page.locator('.private-file')).toContainText('Attached');
@@ -80,4 +82,12 @@ test('private PDF draft action enables Urdu upload and persists the attached edi
   await page.reload();
   await page.locator('.entry').filter({hasText:'qa-urdu-pdf'}).first().click();
   await expect(page.locator('.private-file')).toContainText('Attached');
+  await page.setViewportSize({width:375,height:812});
+  await page.goto('/admin/dashboard?section=books&lang=ur');
+  await page.locator('.entry').filter({hasText:'qa-urdu-pdf'}).first().click();
+  const urduPicker=page.getByLabel('محفوظ پی ڈی ایف اپ لوڈ کریں',{exact:true});
+  await expect(urduPicker).toBeVisible();
+  const [dialog]=await Promise.all([page.waitForEvent('filechooser'),urduPicker.click()]);
+  await dialog.setFiles([]);
+  await expect(page.locator('.private-file')).toHaveCount(1);
 });

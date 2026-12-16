@@ -22,7 +22,7 @@ function Workspace({ user }) {
   const contentTab = ['books', 'articles', 'blogs', 'pages', 'videos'].includes(tab);
   const path = contentTab ? `/admin/content/${tab}?limit=100` : `/admin/${tab}?limit=100`;
   const list = useApiData(path, refresh);
-  const dialog = useRef(null), pdfInput = useRef(null);
+  const dialog = useRef(null);
   useEffect(() => { setSelected(null); setForm({...blank(),paid:tab==='articles',...(tab==='articles'?{currency:'usd'}:{})}); setError(''); setMessage(''); setFiles([]); }, [tab]);
   useEffect(() => { if (preview && dialog.current && !dialog.current.open) dialog.current.showModal(); }, [preview]);
   function pick(item) { if(tab==='pages'&&item.slug==='about'){window.location.assign(`/admin/author-profile?lang=${lang}`);return;}setSelected(item.id); setForm(payload(item)); setError(''); setMessage(''); setRevisions(null); setFiles([]); if (tab === 'books') api(`/admin/books/${item.id}/files`).then(r => setFiles(r.items)).catch(e => setError(e.message)); }
@@ -39,6 +39,9 @@ function Workspace({ user }) {
   async function uploadFile(e, type) {
     const chosenFile = e.target.files?.[0]; e.target.value = ''; if (!chosenFile) return;
     await run(async () => {
+      if (type === 'document' && chosenFile.size > 150 * 1024 * 1024) {
+        throw new Error(t('Choose a PDF of 150 MiB or less.', '۱۵۰ MiB یا اس سے کم حجم کی پی ڈی ایف منتخب کریں۔'));
+      }
       const body = new FormData(); body.append(type === 'cover' ? 'cover' : type === 'audio' ? 'audio' : 'document', chosenFile);
       const route = type === 'cover' ? '/admin/uploads/covers' : type === 'audio' ? `/admin/uploads/${tab==='articles'&&form.paid?'article-narration':'narration'}/${editLang}` : `/admin/books/${selected}/files/${editLang}`;
       const result = await api(route, { method: 'POST', body });
@@ -71,11 +74,13 @@ function Workspace({ user }) {
             {!selected ? <>
               <p className="muted">{t('Enter the book title and save a draft to enable the PDF upload. You can set the price later.', 'کتاب کا عنوان درج کر کے مسودہ محفوظ کریں، پھر پی ڈی ایف اپ لوڈ کریں۔ قیمت بعد میں مقرر کر سکتے ہیں۔')}</p>
               <button type="submit" className="button secondary" disabled={busy}><Save size={17}/>{t('Save draft to enable PDF upload', 'پی ڈی ایف اپ لوڈ کرنے کے لیے مسودہ محفوظ کریں')}</button>
-            </> : <>
-              <button type="button" className="button secondary" disabled={busy} onClick={() => pdfInput.current?.click()}><Upload size={17}/>{t('Upload private PDF', 'محفوظ پی ڈی ایف اپ لوڈ کریں')}</button>
-              <input ref={pdfInput} type="file" hidden style={{display:'none'}} accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadFile(e, 'document')}/>
-            </>}
-            <small>{t('Staff-only upload · maximum 50 MiB · customer downloads require confirmed purchase', 'زیادہ سے زیادہ حجم: ۵۰ MiB۔ یہ فائل صرف تصدیق شدہ خریداری کے بعد ڈاؤن لوڈ کی جا سکے گی۔')}</small>{files.map(file => <div className="private-file" key={file.id}><span>{languageLabel(file.language,lang)} · {file.pageCount} {t('pages', 'صفحات')} · {(file.bytes / 1024).toFixed(0)} KB</span><button type="button" className="text-button" onClick={() => setForm(f => ({ ...f, digitalFileIds: { ...f.digitalFileIds, [file.language]: file.id } }))}>{form.digitalFileIds?.[file.language] === file.id ? t('Attached', 'منسلک') : t('Use edition', 'یہ نسخہ منتخب کریں')}</button><a href={`/api/v1/admin/books/${selected}/files/${file.id}/download`} target="_blank" rel="noreferrer">{t('Review PDF', 'PDF دیکھیں')}</a></div>)}</div>
+            </> : <label>
+              {t('Upload private PDF', 'محفوظ پی ڈی ایف اپ لوڈ کریں')}
+              <input type="file" accept=".pdf,application/pdf" disabled={busy}
+                style={{display:'block',width:'100%',maxWidth:'100%',minWidth:0,cursor:busy?'wait':'pointer'}}
+                onChange={e => uploadFile(e, 'document')}/>
+            </label>}
+            <small>{t('Staff-only upload · maximum 150 MiB · customer downloads require confirmed purchase', 'زیادہ سے زیادہ حجم: ۱۵۰ MiB۔ یہ فائل صرف تصدیق شدہ خریداری کے بعد ڈاؤن لوڈ کی جا سکے گی۔')}</small>{files.map(file => <div className="private-file" key={file.id}><span>{languageLabel(file.language,lang)} · {file.pageCount} {t('pages', 'صفحات')} · {(file.bytes / 1024).toFixed(0)} KB</span><button type="button" className="text-button" onClick={() => setForm(f => ({ ...f, digitalFileIds: { ...f.digitalFileIds, [file.language]: file.id } }))}>{form.digitalFileIds?.[file.language] === file.id ? t('Attached', 'منسلک') : t('Use edition', 'یہ نسخہ منتخب کریں')}</button><a href={`/api/v1/admin/books/${selected}/files/${file.id}/download`} target="_blank" rel="noreferrer">{t('Review PDF', 'PDF دیکھیں')}</a></div>)}</div>
           <label className="checkbox"><input type="checkbox" checked={form.digitalAvailable} onChange={e => setForm(f => ({ ...f, digitalAvailable: e.target.checked, ...(e.target.checked && !f.currency ? { currency: 'usd' } : {}) }))}/>{t('Enable digital purchase (test mode)', 'ڈیجیٹل خریداری فعال کریں (آزمائشی)')}</label>{form.digitalAvailable && <div className="two-fields"><label>{t('Price in minor units (1000 = 10.00)', 'قیمت، کرنسی کی سب سے چھوٹی اکائی میں (1000 = 10.00)')}<input type="number" min="50" max="10000000" value={form.priceMinor || ''} onChange={e => update('priceMinor', Number(e.target.value))}/></label><label>{t('Currency', 'کرنسی')}<select value={form.currency || 'usd'} onChange={e => update('currency', e.target.value)}><option value="usd">USD</option><option value="gbp">GBP</option><option value="eur">EUR</option><option value="cad">CAD</option><option value="aed">AED</option></select></label></div>}</>}
           {tab === 'videos' && <label>{t('Video HTTPS link', 'ویڈیو کا HTTPS لنک')}<input value={form.videoUrl || ''} onChange={e => update('videoUrl', e.target.value)} type="url"/></label>}
           <div className="editor-actions"><button className="button" disabled={busy}><Save size={17}/>{busy ? t('Working…', 'کام جاری ہے…') : t('Save draft', 'مسودہ محفوظ کریں')}</button><button type="button" className="button secondary" disabled={!selected || busy} onClick={() => run(async () => { const item = await save(); setPreview(await api(`/admin/content/${item.id}/preview`)); })}><Eye size={17}/>{t('Preview', 'پیش منظر')}</button><button type="button" className="button secondary" disabled={!selected || busy} onClick={() => run(async () => setRevisions((await api(`/admin/content/${selected}/revisions`)).items))}><History size={17}/>{t('Revisions', 'سابقہ نسخے')}</button></div>

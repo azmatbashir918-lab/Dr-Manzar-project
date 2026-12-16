@@ -729,9 +729,25 @@ test('private files reject embedded attachments/forms, oversized content and ext
   assert.equal((await f.upload(route,Buffer.from(await attachment.save()),{actor})).status,422);
   const form=await PDFDocument.create();form.getForm().createTextField('field').addToPage(form.addPage());
   assert.equal((await f.upload(route,Buffer.from(await form.save()),{actor})).status,422);
-  assert.equal((await f.upload(route,Buffer.alloc(50*1024*1024+1),{actor})).status,413);
+  assert.equal((await f.upload(route,Buffer.alloc(150*1024*1024+1),{actor})).status,413);
   assert.equal((await f.upload(route,await f.pdf(),{actor,extra:true})).status,400);
   assert.equal(await f.db.count('private_book_files'),0);
+  assert.deepEqual(await readdir(f.config.privateBookDirectory),[]);
+});
+test('private PDF accepts exactly 150 MiB and preserves the full file',async t=>{
+  const f=await fixture(t),actor=await f.staff(),item=await f.book(actor);
+  const doc=await PDFDocument.create();doc.addPage();
+  const padding=doc.context.stream(Buffer.alloc(150*1024*1024-4096));
+  doc.context.register(padding);
+  const pdf=Buffer.from(await doc.save({useObjectStreams:false}));
+  const bytes=Buffer.alloc(150*1024*1024,32);
+  const eof=pdf.lastIndexOf('%%EOF');
+  pdf.copy(bytes,0,0,eof);
+  bytes.write('%%EOF',bytes.length-5);
+  const result=await f.upload('/admin/books/'+item.id+'/files/en',bytes,{actor});
+  assert.equal(result.status,201);
+  assert.equal(result.data.file.bytes,bytes.length);
+  assert.equal(result.data.file.sha256,createHash('sha256').update(bytes).digest('hex'));
 });
 test('PDF metadata and file both roll back on audit failure',async t=>{
   const f=await fixture(t),actor=await f.staff(),item=await f.book(actor);

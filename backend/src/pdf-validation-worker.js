@@ -1,8 +1,13 @@
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRawStream } from 'pdf-lib';
 
 try {
-  const bytes = new Uint8Array(workerData);
+  const bytes = await readFile(workerData);
+  if (!/^%PDF-(1\.[0-9]|2\.0)/.test(bytes.toString('ascii', 0, 8)) || !bytes.subarray(-1024).includes(Buffer.from('%%EOF'))) {
+    throw new Error('Incomplete PDF');
+  }
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   const pageCount = doc.getPageCount();
   if (doc.isEncrypted || pageCount < 1 || pageCount > 2000) throw new Error('Unsupported page count or encryption');
@@ -19,7 +24,7 @@ try {
     if (item instanceof PDFDict) for (const [name, value] of item.entries()) pending.push(name, value);
     if (item instanceof PDFArray) pending.push(...item.asArray());
   }
-  parentPort.postMessage({ pageCount });
+  parentPort.postMessage({ pageCount, sha256: createHash('sha256').update(bytes).digest('hex') });
 } catch {
   parentPort.postMessage({ error: 'PDF must be readable, unencrypted, 1-2000 pages, without scripts, forms, embedded files or launch actions' });
 }
