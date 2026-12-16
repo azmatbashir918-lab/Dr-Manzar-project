@@ -54,7 +54,7 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
   let active = 0;
   async function admission(req, res, next) {
     if (!['en', 'ur'].includes(req.params.language)) return next(fail(400, 'Book language must be en or ur'));
-    const book = await db.one('content',{id:req.params.bookId,kind:'books'});
+    const book = await db.one('content',{id:req.params.bookId,kind:'books',removed_at:null});
     if (!book) return next(fail(404, 'Book not found'));
     if (active >= 2) return next(fail(429, 'Book validation is busy. Try again shortly.'));
     active++;
@@ -101,11 +101,11 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
     }
   }
   async function list(req, res) {
-    if (!await db.one('content',{id:req.params.bookId,kind:'books'})) throw fail(404, 'Book not found');
-    res.json({ items: (await db.many('private_book_files',{book_id:req.params.bookId},{sort:{created_at:-1},limit:100})).map(metadata) });
+    if (!await db.one('content',{id:req.params.bookId,kind:'books',removed_at:null})) throw fail(404, 'Book not found');
+    res.json({ items: (await db.many('private_book_files',{book_id:req.params.bookId,removed_at:null},{sort:{created_at:-1},limit:100})).map(metadata) });
   }
   async function download(req, res, next) {
-    const row = await db.one('private_book_files',{id:req.params.fileId,book_id:req.params.bookId});
+    const row = await db.one('private_book_files',{id:req.params.fileId,book_id:req.params.bookId,removed_at:null});
     if (!row) return next(fail(404, 'Book file not found'));
     await storage?.ensure('books',row.filename,resolve(root,row.filename));
     await audit(req.user.id, 'book.file.staff_download', row.id);
@@ -116,7 +116,7 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
     const entries = Object.entries(data.digitalFileIds || {});
     if (entries.length && kind !== 'books') throw fail(400, 'Private book editions can only be attached to books');
     for (const [language, fileId] of entries) {
-      const row = await db.one('private_book_files',{id:fileId,book_id:id,language});
+      const row = await db.one('private_book_files',{id:fileId,book_id:id,language,removed_at:null});
       if(row)await storage?.ensure('books',row.filename,resolve(root,row.filename));
       if (!row || !existsSync(resolve(root, row.filename))) throw fail(400, 'Private book file must exist and belong to this book and language');
     }

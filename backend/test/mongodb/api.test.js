@@ -1123,3 +1123,31 @@ test('author photo is available from a new local API instance using existing fil
  try{const response=await fetch(`http://127.0.0.1:${server.address().port}`+result.data.cover.url);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/webp');assert.ok((await response.arrayBuffer()).byteLength>0);}
  finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('owner removal archives books and PDFs without breaking paid downloads',async t=>{
+  const f=await fixture(t),{owner,item,en,ur}=await f.paid(),editor=await f.staff('editor');
+  const path='/admin/books/'+item.id, pdf=path+'/files/';
+  const remove=(url,actor=owner,csrf=true)=>f.api(url,{method:'DELETE',actor,csrf});
+  for(const url of [path,pdf+en.id]){
+    assert.equal((await remove(url,editor)).status,403);
+    assert.equal((await remove(url,owner,false)).status,403);
+  }
+  assert.equal((await remove(pdf+en.id)).status,204);
+  assert.equal((await remove(pdf+en.id)).status,404);
+  assert.deepEqual((await f.api(pdf.slice(0,-1),{actor:owner})).data.items.map(x=>x.id),[ur.id]);
+  assert.equal((await f.save(item,owner,{digitalFileIds:{en:en.id}})).status,400);
+  const live=()=>f.api('/content/books/'+item.slug);
+  assert.deepEqual((await live()).data.item.digitalLanguages,['ur']);
+  assert.equal((await remove(pdf+ur.id)).status,204);
+  assert.equal((await live()).data.item.digitalAvailable,false);
+  assert.equal((await remove(path)).status,204);
+  assert.equal((await live()).status,404);
+  assert.equal((await f.save(item,owner)).status,404);
+  assert.equal((await f.api('/admin/content/books',{actor:owner})).data.items.length,0);
+  const purchases=(await f.library()).data.items;
+  assert.equal(purchases.length,2);
+  const url=(await f.link(purchases[0].id)).data.url;
+  const response=await f.api(url,{actor:f.reader,raw:true});
+  assert.equal(response.status,200);
+  await response.arrayBuffer();
+});

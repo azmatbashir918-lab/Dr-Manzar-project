@@ -115,6 +115,37 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
   app.post('/api/v1/admin/books/:bookId/files/:language',limiter(20,3600000),privateBooks.admission,privateBooks.multipart,privateBooks.upload);
   app.get('/api/v1/admin/books/:bookId/files',privateBooks.list);
   app.get('/api/v1/admin/books/:bookId/files/:fileId/download',privateBooks.download);
+  // Archive editions instead of deleting bytes needed by existing orders.
+  app.delete('/api/v1/admin/books/:bookId/files/:fileId',owner,async(req,res)=>{
+    const {bookId,fileId}=req.params;
+    await db.transaction(async()=>{
+      const book=await getContent(bookId);
+      const file=await db.one('private_book_files',{id:fileId,book_id:bookId,removed_at:null});
+      if(book.kind!=='books'||!file)throw fail(404,'Book file not found');
+      const now=Date.now();
+      await db.insert('revisions',{id:randomUUID(),content_id:bookId,snapshot:book.payload,actor_id:req.user.id,created_at:now});
+      for(const data of [book.payload,book.published_payload]){
+        if(data?.digitalFileIds?.[file.language]!==fileId)continue;
+        delete data.digitalFileIds[file.language];
+        if(!Object.keys(data.digitalFileIds).length)data.digitalAvailable=false;
+      }
+      await db.update('content',{id:bookId},{$set:{payload:book.payload,published_payload:book.published_payload,updated_at:now}});
+      await db.update('private_book_files',{id:fileId},{$set:{removed_at:now}});
+      await audit(req.user.id,'book.file.remove',fileId);
+    });
+    res.sendStatus(204);
+  });
+  app.delete('/api/v1/admin/books/:bookId',owner,async(req,res)=>{
+    await db.transaction(async()=>{
+      const book=await getContent(req.params.bookId);
+      if(book.kind!=='books')throw fail(404,'Book not found');
+      const now=Date.now();
+      await db.update('content',{id:book.id},{$set:{removed_at:now,updated_at:now,slug:'removed-'+book.id,
+        status:'draft',published_slug:null,published_payload:null}});
+      await audit(req.user.id,'book.remove',book.id);
+    });
+    res.sendStatus(204);
+  });
   const isAuthor=row=>row.kind==='pages'&&(row.slug==='about'||row.published_slug==='about');
   async function checkContent(kind,id,data){
     if(!(kind==='pages'&&data.slug==='about')&&Object.values(data.translations).some(v=>['authorName','qualifications','professionalExperience','literaryContributions','achievements'].some(key=>v[key]!==undefined)))throw fail(400,'Author profile fields belong only to the About page.');
@@ -132,7 +163,7 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
     if(data.digitalAvailable&&kind!=='books')throw fail(400,'Only books can be sold as digital editions');
     await privateBooks.validateReferences(kind,id,data);
   }
-  async function getContent(id){const row=await db.one('content',{id});if(!row)throw fail(404,'Content not found');return row;}
+  async function getContent(id){const row=await db.one('content',{id,removed_at:null});if(!row)throw fail(404,'Content not found');return row;}
   async function saveContent(id,data,actor,action,clearLive=false){
     await db.transaction(async()=>{
       const row=await getContent(id);if(isAuthor(row)&&data.slug!=='about')throw fail(409,'The author profile uses the protected about address.');if(!clearLive)await checkContent(row.kind,id,data);
@@ -148,7 +179,7 @@ export function createApp({db,config,sendMail,stripe=createStripeClient(config.s
     if(!rows.length)return res.status(404).json({error:{code:'AUTHOR_PROFILE_NOT_FOUND',message:'No author profile has been saved yet.'}});
     res.set('Cache-Control','no-store').json({item:view(rows[0])});
   });
-  app.get('/api/v1/admin/content/:kind',async(req,res)=>{if(!kinds.has(req.params.kind))throw fail(404,'Not found');res.json({items:(await db.many('content',{kind:req.params.kind},{...paging(req),sort:{updated_at:-1}})).map(view)});});
+  app.get('/api/v1/admin/content/:kind',async(req,res)=>{if(!kinds.has(req.params.kind))throw fail(404,'Not found');res.json({items:(await db.many('content',{kind:req.params.kind,removed_at:null},{...paging(req),sort:{updated_at:-1}})).map(view)});});
   app.post('/api/v1/admin/content/:kind',async(req,res)=>{
     if(!kinds.has(req.params.kind))throw fail(404,'Not found');const data=schemas.contentSchemaFor(req.params.kind).parse(req.body),id=randomUUID(),now=Date.now();
     await db.transaction(async()=>{if(req.params.kind==='pages'&&data.slug==='about'&&await db.one('content',{kind:'pages',$or:[{slug:'about'},{published_slug:'about'}]}))throw fail(409,'An author profile already exists. Edit the existing About page.');await checkContent(req.params.kind,id,data);await db.insert('content',{id,kind:req.params.kind,slug:data.slug,status:data.status,payload:data,created_at:now,updated_at:now,published_payload:data.status==='published'?data:null,published_slug:data.status==='published'?data.slug:null});await audit(req.user.id,'content.create',id);});

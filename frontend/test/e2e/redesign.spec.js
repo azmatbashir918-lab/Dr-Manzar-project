@@ -90,4 +90,14 @@ test('private PDF draft action enables Urdu upload and persists the attached edi
   const [dialog]=await Promise.all([page.waitForEvent('filechooser'),urduPicker.click()]);
   await dialog.setFiles([]);
   await expect(page.locator('.private-file')).toHaveCount(1);
+  const removePDF=page.getByRole('button',{name:'پی ڈی ایف ہٹائیں'});
+  page.once('dialog',d=>d.dismiss());
+  await removePDF.click();
+  await expect(removePDF).toBeVisible();
+  page.once('dialog',d=>d.accept());
+  await removePDF.click();
+  await expect(page.locator('.private-file')).toHaveCount(0);
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'کتاب ہٹائیں'}).click();
+  await expect(page.locator('.entry').filter({hasText:'qa-urdu-pdf'})).toHaveCount(0);
 });

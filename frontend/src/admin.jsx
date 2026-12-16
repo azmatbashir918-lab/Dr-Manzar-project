@@ -29,6 +29,31 @@ function Workspace({ user }) {
   const update = (key, value) => setForm(f => ({ ...f, [key]: value }));
   const editTranslation = (key, value) => setForm(f => ({ ...f, translations: { ...f.translations, [editLang]: { ...f.translations[editLang], [key]: value } } }));
   async function run(task) { setBusy(true); setError(''); setMessage(''); try { await task(); } catch (e) { setError(e.message); } finally { setBusy(false); } }
+  function removeBookItem(file) {
+    const title = form.translations[editLang]?.title || form.slug;
+    const prompt = file
+      ? t('Remove this PDF from the draft and live book? Removing the last edition stops new digital sales.', 'یہ پی ڈی ایف مسودے اور شائع شدہ کتاب سے ہٹا دیں؟ آخری نسخہ ہٹانے سے ڈیجیٹل فروخت بند ہو جائے گی۔')
+      : t('Remove this book from the catalogue and admin list? Unsaved changes will be lost.', 'یہ کتاب فہرست اور انتظامی پینل سے ہٹا دیں؟ غیر محفوظ تبدیلیاں ضائع ہو جائیں گی۔');
+    if (!window.confirm([title, file && languageLabel(file.language,lang), prompt,
+      t('Existing buyers keep their downloads.', 'پہلے سے خریدنے والے قارئین کتاب ڈاؤن لوڈ کر سکیں گے۔')].filter(Boolean).join('\n'))) return;
+    run(async () => {
+      await api('/admin/books/' + selected + (file ? '/files/' + file.id : ''), {method:'DELETE'});
+      if (file) {
+        setFiles(items => items.filter(item => item.id !== file.id));
+        setForm(current => {
+          const ids = {...current.digitalFileIds};
+          if (ids[file.language] !== file.id) return current;
+          delete ids[file.language];
+          return {...current,digitalFileIds:ids,digitalAvailable:current.digitalAvailable && Object.keys(ids).length > 0};
+        });
+        setMessage(t('PDF removed.', 'پی ڈی ایف ہٹا دی گئی۔'));
+      } else {
+        setSelected(null); setForm(blank()); setFiles([]); setRevisions(null);
+        setMessage(t('Book removed.', 'کتاب ہٹا دی گئی۔'));
+      }
+      setRefresh(n => n + 1);
+    });
+  }
   async function save() {
     if (tab === 'books' && !Object.values(form.translations).some(v => v.title?.trim())) {
       throw new Error(t('Enter a book title in English or Urdu before saving.', 'مسودہ محفوظ کرنے سے پہلے کتاب کا عنوان اردو یا انگریزی میں درج کریں۔'));
@@ -80,11 +105,11 @@ function Workspace({ user }) {
                 style={{display:'block',width:'100%',maxWidth:'100%',minWidth:0,cursor:busy?'wait':'pointer'}}
                 onChange={e => uploadFile(e, 'document')}/>
             </label>}
-            <small>{t('Staff-only upload · maximum 150 MiB · customer downloads require confirmed purchase', 'زیادہ سے زیادہ حجم: ۱۵۰ MiB۔ یہ فائل صرف تصدیق شدہ خریداری کے بعد ڈاؤن لوڈ کی جا سکے گی۔')}</small>{files.map(file => <div className="private-file" key={file.id}><span>{languageLabel(file.language,lang)} · {file.pageCount} {t('pages', 'صفحات')} · {(file.bytes / 1024).toFixed(0)} KB</span><button type="button" className="text-button" onClick={() => setForm(f => ({ ...f, digitalFileIds: { ...f.digitalFileIds, [file.language]: file.id } }))}>{form.digitalFileIds?.[file.language] === file.id ? t('Attached', 'منسلک') : t('Use edition', 'یہ نسخہ منتخب کریں')}</button><a href={`/api/v1/admin/books/${selected}/files/${file.id}/download`} target="_blank" rel="noreferrer">{t('Review PDF', 'PDF دیکھیں')}</a></div>)}</div>
+            <small>{t('Staff-only upload · maximum 150 MiB · customer downloads require confirmed purchase', 'زیادہ سے زیادہ حجم: ۱۵۰ MiB۔ یہ فائل صرف تصدیق شدہ خریداری کے بعد ڈاؤن لوڈ کی جا سکے گی۔')}</small>{files.map(file => <div className="private-file" key={file.id}><span>{languageLabel(file.language,lang)} · {file.pageCount} {t('pages', 'صفحات')} · {(file.bytes / 1024).toFixed(0)} KB</span><button type="button" className="text-button" onClick={() => setForm(f => ({ ...f, digitalFileIds: { ...f.digitalFileIds, [file.language]: file.id } }))}>{form.digitalFileIds?.[file.language] === file.id ? t('Attached', 'منسلک') : t('Use edition', 'یہ نسخہ منتخب کریں')}</button><a href={`/api/v1/admin/books/${selected}/files/${file.id}/download`} target="_blank" rel="noreferrer">{t('Review PDF', 'PDF دیکھیں')}</a>{user.role==='owner' && <button type="button" className="button secondary" disabled={busy} onClick={() => removeBookItem(file)}>{t('Remove PDF','پی ڈی ایف ہٹائیں')}</button>}</div>)}</div>
           <label className="checkbox"><input type="checkbox" checked={form.digitalAvailable} onChange={e => setForm(f => ({ ...f, digitalAvailable: e.target.checked, ...(e.target.checked && !f.currency ? { currency: 'usd' } : {}) }))}/>{t('Enable digital purchase (test mode)', 'ڈیجیٹل خریداری فعال کریں (آزمائشی)')}</label>{form.digitalAvailable && <div className="two-fields"><label>{t('Price in minor units (1000 = 10.00)', 'قیمت، کرنسی کی سب سے چھوٹی اکائی میں (1000 = 10.00)')}<input type="number" min="50" max="10000000" value={form.priceMinor || ''} onChange={e => update('priceMinor', Number(e.target.value))}/></label><label>{t('Currency', 'کرنسی')}<select value={form.currency || 'usd'} onChange={e => update('currency', e.target.value)}><option value="usd">USD</option><option value="gbp">GBP</option><option value="eur">EUR</option><option value="cad">CAD</option><option value="aed">AED</option></select></label></div>}</>}
           {tab === 'videos' && <label>{t('Video HTTPS link', 'ویڈیو کا HTTPS لنک')}<input value={form.videoUrl || ''} onChange={e => update('videoUrl', e.target.value)} type="url"/></label>}
           <div className="editor-actions"><button className="button" disabled={busy}><Save size={17}/>{busy ? t('Working…', 'کام جاری ہے…') : t('Save draft', 'مسودہ محفوظ کریں')}</button><button type="button" className="button secondary" disabled={!selected || busy} onClick={() => run(async () => { const item = await save(); setPreview(await api(`/admin/content/${item.id}/preview`)); })}><Eye size={17}/>{t('Preview', 'پیش منظر')}</button><button type="button" className="button secondary" disabled={!selected || busy} onClick={() => run(async () => setRevisions((await api(`/admin/content/${selected}/revisions`)).items))}><History size={17}/>{t('Revisions', 'سابقہ نسخے')}</button></div>
-          {selected && <div className="publish-actions"><button type="button" className="button publish" disabled={busy} onClick={() => run(() => publishAction('publish'))}><CheckCircle2 size={17}/>{t('Publish saved draft', 'محفوظ مسودہ شائع کریں')}</button><button type="button" className="text-button" disabled={busy} onClick={() => run(() => publishAction('unpublish'))}>{t('Unpublish live version', 'عوامی اشاعت روکیں')}</button></div>}
+          {selected && <div className="publish-actions"><button type="button" className="button publish" disabled={busy} onClick={() => run(() => publishAction('publish'))}><CheckCircle2 size={17}/>{t('Publish saved draft', 'محفوظ مسودہ شائع کریں')}</button><button type="button" className="text-button" disabled={busy} onClick={() => run(() => publishAction('unpublish'))}>{t('Unpublish live version', 'عوامی اشاعت روکیں')}</button>{tab==='books' && user.role==='owner' && <button type="button" className="button secondary" disabled={busy} onClick={() => removeBookItem()}>{t('Remove book','کتاب ہٹائیں')}</button>}</div>}
           {revisions && <div className="revision-list"><h3>{t('Previous versions', 'سابقہ نسخے')}</h3>{!revisions.length && <p className="muted">{t('No previous versions yet.', 'ابھی کوئی سابقہ نسخہ موجود نہیں۔')}</p>}{revisions.map(rev => <div key={rev.id}><span><strong>{choose(rev.snapshot, lang)?.title || rev.snapshot.slug}</strong><small>{new Date(rev.created_at).toLocaleString(lang==='ur'?'ur-PK':'en-GB')}</small></span><button type="button" className="button small secondary" disabled={busy} onClick={() => run(async () => { const result = await api(`/admin/content/${selected}/revisions/${rev.id}/restore`, { method: 'POST', body: {} }); setForm(payload(result.item)); setRefresh(n => n + 1); setRevisions(null); setMessage(t('Restored as a draft. Live content is unchanged.', 'مسودہ بحال ہو گیا۔ شائع شدہ مواد تبدیل نہیں ہوا۔')); })}>{t('Restore as draft', 'مسودہ بحال کریں')}</button></div>)}</div>}
         </form></div> : <Records tab={tab} items={list.data?.items || []} busy={busy} run={run} refresh={() => setRefresh(n => n + 1)}/>}
     </div>
