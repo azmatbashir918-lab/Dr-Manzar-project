@@ -9,7 +9,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {MongoMemoryReplSet} from 'mongodb-memory-server';
 import {MongoClient} from 'mongodb';
-import {PDFDocument} from 'pdf-lib';
+import {PDFDocument,PDFName} from 'pdf-lib';
 import sharp from 'sharp';
 import ffmpeg from 'ffmpeg-static';
 import Stripe from 'stripe';
@@ -735,7 +735,7 @@ test('private files reject embedded attachments/forms, oversized content and ext
   assert.deepEqual(await readdir(f.config.privateBookDirectory),[]);
 });
 test('private PDF accepts exactly 150 MiB and preserves the full file',async t=>{
-  const f=await fixture(t),actor=await f.staff(),item=await f.book(actor);
+  const f=await fixture(t,{mediaStorageMode:'mongodb'}),actor=await f.staff(),item=await f.book(actor);
   const doc=await PDFDocument.create();doc.addPage();
   const padding=doc.context.stream(Buffer.alloc(150*1024*1024-4096));
   doc.context.register(padding);
@@ -1150,4 +1150,50 @@ test('owner removal archives books and PDFs without breaking paid downloads',asy
   const response=await f.api(url,{actor:f.reader,raw:true});
   assert.equal(response.status,200);
   await response.arrayBuffer();
+});
+
+test('PDF image-only scan with local opening view and searchable text retain original bytes',async t=>{
+  const f=await fixture(t,{mediaStorageMode:'mongodb'}),actor=await f.staff(),book=await f.book(actor);
+  const route='/admin/books/'+book.id+'/files/';
+  const scan=await PDFDocument.create();
+  const jpeg=await sharp({create:{width:1200,height:1800,channels:3,background:'ivory'}}).jpeg().toBuffer();
+  const image=await scan.embedJpg(jpeg);
+  for(let i=0;i<300;i++)scan.addPage([600,900]).drawImage(image,{width:600,height:900});
+  scan.catalog.set(PDFName.of('OpenAction'),scan.context.obj([scan.getPage(0).ref,'XYZ',null,null,1]));
+  const bytes=Buffer.from(await scan.save());
+  for(const [lang,file,pages] of [['ur',bytes,300],['en',await f.pdf('Searchable book'),1]]){
+    const result=await f.upload(route+lang,file,{actor});
+    assert.equal(result.status,201,JSON.stringify(result.data.error));
+    assert.equal(result.data.file.pageCount,pages);
+    const id=result.data.file.id;
+    await unlink(join(f.root,'books',id+'.pdf'));
+    const response=await f.api(route+id+'/download',{actor,raw:true});
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),file);
+  }
+});
+
+test('PDF validation gives safe, specific rejection reasons',async t=>{
+  const f=await fixture(t),actor=await f.staff(),book=await f.book(actor);
+  async function reject(bytes,reason){
+    const r=await f.upload('/admin/books/'+book.id+'/files/en',bytes,{actor});
+    assert.equal(r.status,422);
+    assert.match(r.data.error.message,reason);
+  }
+  await reject(Buffer.from('not a pdf'),/header/);
+  await reject(Buffer.from('%PDF-1.7\ntruncated'),/incomplete/);
+  await reject(Buffer.from('%PDF-1.7\nbroken\n%%EOF'),/structure/);
+  for(const [reason,prepare] of [
+    [/encrypted/,d=>{d.context.trailerInfo.Encrypt=d.context.register(d.context.obj({Filter:'Standard',V:2,R:3}));}],
+    [/JavaScript/,d=>d.catalog.set(PDFName.of('OpenAction'),d.context.obj({S:'JavaScript',JS:'blocked'}))],
+    [/launch/,d=>d.catalog.set(PDFName.of('OpenAction'),d.context.obj({S:'Launch',F:'blocked'}))],
+    [/action/,d=>d.catalog.set(PDFName.of('OpenAction'),d.context.obj([d.getPage(0).ref,'XYZ',null,null,{S:'GoToR'}]))],
+    [/attached/,d=>d.attach(Buffer.from('data'),'file.bin')],
+    [/form/,d=>d.getForm().createTextField('field').addToPage(d.getPage(0))],
+    [/2,000/,d=>{for(let i=0;i<2000;i++)d.addPage();}],
+  ]){
+    const d=await PDFDocument.create();d.addPage();await prepare(d);
+    await reject(Buffer.from(await d.save({useObjectStreams:false})),reason);
+  }
+  assert.equal(await f.db.count('private_book_files'),0);
+  assert.deepEqual(await readdir(f.config.privateBookDirectory),[]);
 });

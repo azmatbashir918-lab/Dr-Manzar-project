@@ -9,7 +9,21 @@ import { transaction } from './db.js';
 
 export const BOOK_MAX_BYTES = 150 * 1024 * 1024;
 const fail = (status, message) => Object.assign(new Error(message), { status });
-function validatePdf(path) {
+const errors = {
+  HEADER: 'This file does not start with a supported PDF header. Export it as PDF.',
+  INCOMPLETE: 'The PDF is incomplete. Check the original file and upload it again.',
+  CORRUPT: 'The PDF structure could not be read. Export a fresh PDF from the original.',
+  ENCRYPTED: 'This PDF is encrypted. Choose an unencrypted original.',
+  PAGES: 'Choose a PDF with 1 to 2,000 pages.',
+  COMPLEX: 'This PDF has too many objects. Split the book into smaller volumes.',
+  SCRIPT: 'The PDF contains JavaScript. Export a copy without scripts.',
+  FORM: 'The PDF contains form features. Export a flat copy without forms.',
+  ATTACHMENT: 'The PDF contains attached files. Export a copy without attachments.',
+  LAUNCH: 'The PDF contains a launch action. Remove it before uploading.',
+  MEDIA: 'The PDF contains interactive media. Export a copy without multimedia.',
+  ACTION: 'The PDF contains an unsupported automatic or external action. Remove actions before uploading.',
+};
+function validatePdf(path, requestId) {
   return new Promise((resolveResult, reject) => {
     const worker = new Worker(new URL('./pdf-validation-worker.js', import.meta.url), {
       workerData: path, resourceLimits: { maxOldGenerationSizeMb: 256 },
@@ -17,7 +31,10 @@ function validatePdf(path) {
     const timer = setTimeout(() => { worker.terminate(); reject(fail(422, 'PDF validation exceeded its processing limit')); }, 15000);
     worker.once('message', result => {
       clearTimeout(timer); worker.terminate();
-      result.error ? reject(fail(422, result.error)) : resolveResult(result);
+      if (!result.error) return resolveResult(result);
+      const reason = Object.hasOwn(errors,result.error) ? result.error : 'CORRUPT';
+      console.warn(JSON.stringify({event:'pdf_rejected',requestId,reason}));
+      reject(fail(422, errors[reason]));
     });
     worker.once('error', () => { clearTimeout(timer); reject(fail(422, 'PDF could not be validated')); });
     worker.once('exit', code => { clearTimeout(timer); if (code !== 0) reject(fail(422, 'PDF validation stopped')); });
@@ -82,7 +99,7 @@ export function createPrivateBookHandlers({ db, directory, audit, storage }) {
     try {
       if (bytes > BOOK_MAX_BYTES) throw fail(413, 'Book exceeds the 150 MiB limit');
       if (!bytes) throw fail(400, 'A non-empty PDF is required');
-      const { pageCount, sha256 } = await validatePdf(path);
+      const { pageCount, sha256 } = await validatePdf(path, req.requestId);
       if (res.destroyed) throw fail(400, 'Upload cancelled');
       await storage?.put('books',filename,path);
       uploaded = Boolean(storage);
