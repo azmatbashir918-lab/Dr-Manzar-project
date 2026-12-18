@@ -2,13 +2,19 @@ import {test,expect} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
 import {totp} from '../../../backend/src/totp.js';
 const screenshots='../output/redesign/screenshots';
-let ownerState;
 async function capture(page,name){await mkdir(screenshots,{recursive:true});await page.screenshot({path:`${screenshots}/${name}.png`,fullPage:true});}
 async function ready(page){await expect(page.locator('main')).toBeVisible();await page.locator('main .loading').first().waitFor({state:'hidden'}).catch(()=>{});}
 async function login(context,role='reader'){
   const first=await context.request.post('/api/v1/auth/login',{data:{email:`${role}@qa.example`,password:'isolated-qa-password-123'}});expect([200,202]).toContain(first.status());
-  if(first.status()===202){const {challenge}=await first.json(),setup=await context.request.post('/api/v1/auth/mfa/setup',{data:{challenge}}),{secret}=await setup.json();const verified=await context.request.post('/api/v1/auth/mfa/verify',{data:{challenge,code:totp(secret)}});expect(verified.status()).toBe(200);}
-  if(role==='owner')ownerState=await context.storageState();
+  if(role.endsWith('owner'))expect(first.status()).toBe(202);
+  if(first.status()===202){
+    const {challenge}=await first.json();
+    const setup=await context.request.post('/api/v1/auth/mfa/setup',{data:{challenge}});
+    expect(setup.status()).toBe(200);
+    const {secret}=await setup.json();
+    const verified=await context.request.post('/api/v1/auth/mfa/verify',{data:{challenge,code:totp(secret)}});
+    expect(verified.status()).toBe(200);
+  }
 }
 test('all public routes have themed desktop screenshots and working navigation',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -51,14 +57,14 @@ test('account, auth, library, order and staff pages remain usable on phones in b
   }
   await page.setViewportSize({width:390,height:844});
   for(const route of ['account','account?tab=books','account?tab=profile','library']){await page.goto(`/ur/${route}`);await ready(page);await expect(page.locator('html')).toHaveAttribute('dir','rtl');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route).toBe(true);await capture(page,'urdu-phone-'+route.replaceAll('?','-').replaceAll('=','-'));}
-  expect(ownerState).toBeTruthy();await context.clearCookies();await context.addCookies(ownerState.cookies);
+  await context.clearCookies();await login(context,'phoneowner');
   for(const route of ['admin?section=books','admin?section=blogs','admin?section=users']){await page.goto(`/en/${route}`);await ready(page);await expect(page.locator('.admin-main')).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route).toBe(true);await capture(page,'phone-'+route.replaceAll('?','-').replaceAll('=','-'));}
 });
 
 test('private PDF draft action enables Urdu upload and persists the attached edition',async({page,context})=>{
   const {createRequire}=await import('node:module');
   const {PDFDocument}=createRequire(new URL('../../../backend/package.json',import.meta.url))('pdf-lib');
-  await login(context,'owner');
+  await login(context,'pdfowner');
   await page.goto('/admin/dashboard?section=books&lang=en');
   const save=page.getByRole('button',{name:'Save draft to enable PDF upload'});
   await save.click();
