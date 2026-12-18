@@ -4,6 +4,7 @@ import { Play } from 'lucide-react';
 import { api, safeMedia } from './api';
 import {localizedLabel} from './localization';
 import { useApp } from './context';
+import {LiteraryReader,LockedArticle} from './literary-reader';
 import { Purchase } from './purchase';
 import { ReadingMeta, Ornament } from './editorial';
 import { ReaderAccount, OrderStatus } from './reader-account';
@@ -16,10 +17,19 @@ export function ContentBody({ item, preview = false }) {
   const lang = useLang(), t = useText(), v = choose(item, lang);
   if (!v) return <Empty title={t('Content unavailable', 'مواد دستیاب نہیں')}/>;
   const actualLang = item.translations?.[lang] ? lang : item.translations?.en ? 'en' : 'ur';
+  if(!preview && lang==='ur' && actualLang==='ur' && item.kind==='articles'){
+    if(item.locked)return <LockedArticle item={item} v={v}/>;
+    if(item.paid&&!['membership','purchase'].includes(item.accessSource))return <Notice>مضمون دستیاب نہیں۔</Notice>;
+    return <LiteraryReader key={item.id} item={item} v={v} account={Boolean(item.purchased)}/>;
+  }
   const videoUrl = safeMedia(item.videoUrl);
   return <>{item.accessSource==='membership'&&<Notice>{t('Included with your membership.','آپ کی رکنیت میں شامل ہے۔')}</Notice>}{actualLang !== lang && <Notice>{t('This translation is not available yet. Showing the original version.', 'اس زبان میں ترجمہ ابھی دستیاب نہیں۔ اصل تحریر دکھائی جا رہی ہے۔')}</Notice>}<div className={item.kind === 'books' ? 'book-detail' : 'reading-header'}>{item.kind === 'books' && <Cover item={item}/>}<div><p className="eyebrow">{localizedLabel(item.category,lang) || t('LITERARY WORK', 'ادبی تخلیق')}{preview && t(' · PREVIEW',' · پیش منظر')}</p><ReadingMeta item={item}/><h1 lang={actualLang} dir={actualLang === 'ur' ? 'rtl' : 'ltr'}>{v.title}</h1><Ornament/><p className="lead" lang={actualLang} dir={actualLang === 'ur' ? 'rtl' : 'ltr'}>{v.summary}</p>{item.locked?<p className="muted">{t('Narration unlocks after purchase.','خریداری کے بعد آڈیو سنی جا سکے گی۔')}</p>:<AudioPlayer url={preview&&item.kind==='articles'&&item.paid&&v.audioUrl?`/api/v1/articles/${item.id}/narration/${actualLang}?preview=1`:v.audioUrl} language={actualLang}/>}{(item.kind === 'books'||(item.kind==='articles'&&item.locked)) && <Purchase item={item} preview={preview}/>}</div></div>{item.kind==='articles'&&item.locked&&<Notice>{t('Paid article. Purchase once to unlock the full text and narration in My Articles.','یہ بامعاوضہ مضمون ہے۔ ایک بار خریداری کے بعد مکمل تحریر پڑھیں اور آڈیو سنیں۔')}</Notice>}<div id="excerpt" className="reading-body" lang={actualLang} dir={actualLang === 'ur' ? 'rtl' : 'ltr'}>{v.body ? v.body.split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>) : <p className="muted">{t(item.locked?'The full article unlocks after purchase.':'Full reading text has not been added yet.', item.locked?'خریداری کے بعد مکمل مضمون دستیاب ہوگا۔':'مکمل تحریر ابھی شامل نہیں کی گئی۔')}</p>}</div>{item.kind === 'videos' && (videoUrl ? <a className="button secondary" href={videoUrl} target="_blank" rel="noreferrer"><Play size={18}/>{t('Watch the video', 'ویڈیو دیکھیں')}</a> : <Notice>{t('Video link has not been added.', 'ویڈیو کا لنک شامل نہیں کیا گیا۔')}</Notice>)}</>;
 }
 export function ContentPage({kind}){
+  const {user}=useApp();
+  return <ContentRequest key={user?.id||'guest'} kind={kind}/>;
+}
+function ContentRequest({kind}){
   const {slug}=useParams(),t=useText(),{user}=useApp();
   const content=useApiData(`/content/${kind}/${encodeURIComponent(slug)}`),item=content.data?.item;
   const access=useApiData(item?.locked&&user?`/articles/${item.id}/access`:null);
@@ -29,6 +39,10 @@ export function ContentPage({kind}){
   return <article className={`wrap page-section content-document content-${kind}`}><LocalLink to={kind==='pages'?'':kind} className="back-link">← {t('Back','واپس')}</LocalLink><ErrorMessage error={content.error||access.error||full.error}/>{content.loading||checking?<Loading/>:item&&(!canRead||full.data?.item)&&<ContentBody item={full.data?.item||item}/>}</article>;
 }
 export function PurchasedArticlePage(){
+  const {user}=useApp();
+  return <PurchasedRequest key={user?.id||'guest'}/>;
+}
+function PurchasedRequest(){
   const {id}=useParams(),t=useText(),lang=useLang(),{user,authLoading}=useApp();
   const content=useApiData(user?`/articles/${id}/read`:null);
   if(authLoading)return <Loading/>;

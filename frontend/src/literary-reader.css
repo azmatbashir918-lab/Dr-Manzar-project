@@ -1,0 +1,60 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600&display=swap');
+
+html[lang=ur] .site-shell .content-document:has(.majlis) {
+  background:none; border:0; padding:1rem 0; box-shadow:none; overflow:visible;
+}
+html[lang=ur] .site-shell .content-document:has(.majlis) > .back-link {display:none}
+html[lang=ur] .site-shell .content-document .majlis {
+  --sheet:#fff3d9; --ink:#392011; --rim:#bc853c; --accent:#793410; --mark:#ffe098;
+  background:var(--sheet); color:var(--ink); text-align:center; isolation:isolate;
+  border:4px double var(--rim); border-radius:14px; box-shadow:0 10px 28px #36160038;
+  overflow-wrap:anywhere; font: 18px/2.35 "Noto Nastaliq Urdu",serif;
+  &[data-theme=light] {--sheet:white;--ink:#291c14}
+  &[data-theme=night] {--sheet:#241a14;--ink:#ffefd5;--accent:#ffd694;--mark:#66431a;color-scheme:dark}
+  & :is(h1,p,a,span,nav,label,output,button,select) {color:var(--ink)!important;text-shadow:none!important}
+  & .lr-heading {padding:1.25rem clamp(12px,4vw,60px) 1rem}
+  & .lr-heading::before {content:"❧  ───  ❖  ───  ☙";display:block;color:var(--rim);font:22px Georgia}
+  & .lr-heading h1 {font-size:clamp(30px,4vw,54px);line-height:2.2;margin:.35em 0}
+  & .lr-heading p {max-width:680px;margin:1rem auto;line-height:2.6}
+  & .lr-meta, & a {color:var(--accent)!important}
+  & a:hover {text-decoration:underline}
+  & :is(.lr-actions,.lr-options,.lr-player,.lr-links) {display:flex;align-items:center;justify-content:center;gap:.45rem;flex-wrap:wrap}
+  & :is(button,select) {font:inherit;font-size:16px!important;line-height:2.35;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;background:var(--sheet)!important;border:1px solid var(--rim);border-radius:10px;padding:2px 12px;width:auto;cursor:pointer;max-width:100%}
+  & button:is(:hover,[aria-pressed=true]) {background:var(--mark)!important}
+  & button:disabled {opacity:.5}
+  & :focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+  & .lr-bar {position:sticky;top:0;z-index:3;background:var(--sheet);border-block:1px solid var(--rim);padding:.45rem;max-height:55dvh;overflow:auto}
+  & .lr-options {padding:.6rem 0;gap:1rem}
+  & .lr-options :is(label,div) {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:center}
+  & .lr-player {direction:ltr;margin:.45rem auto;max-width:740px}
+  & audio {flex:1 1 270px;min-width:0;max-width:100%;height:44px}
+  & progress {width:100%;height:6px;accent-color:var(--accent);display:block}
+  & .reading-body#excerpt {padding:0!important;margin:1.5rem auto!important;width:calc(100% - clamp(26px,7vw,88px));max-width:760px;box-shadow:none;border:0;text-align:start}
+  & #excerpt, & #excerpt p {font-family:var(--lr-font)!important;font-size:var(--lr-size)!important;line-height:var(--lr-line)!important;white-space:pre-wrap;letter-spacing:normal!important;background:var(--sheet)!important;overflow-wrap:anywhere;max-height:none;overflow:visible}
+  & #excerpt p {margin:0 0 1em;padding:.15em 0}
+  & #excerpt p.speaking {background:var(--mark)!important}
+  & .lr-links {border-top:1px solid var(--rim);justify-content:space-evenly;padding:1rem}
+  &[data-focus=true] {position:fixed;inset:0;z-index:9999;overflow:auto;width:100%;height:100dvh;border:0;border-radius:0;overscroll-behavior:contain}
+  &[data-focus=true] :is(.lr-heading,.lr-links) {display:none}
+  @media(max-width:500px){
+    & :is(button,select) {padding-inline:7px}
+    & .lr-player svg {display:none}
+    & .lr-bar {padding:.25rem}
+    & .lr-player {margin:.2rem 0}
+  }
+}
+html:has(.majlis[data-focus=true]) {overflow:hidden}
+html:has(.majlis[data-focus=true]) .site-shell > :is(header,footer) {display:none}
+html:has(.majlis) .site-shell > main {transform:none;overflow:visible;animation:none}
+html[lang=ur]:has(.majlis) .site-shell .site-header.wrap {position:relative!important;top:auto!important}
+html[lang=ur]:has(.majlis[data-focus=true]) .site-shell :is(.site-header,.site-footer) {display:none!important}
+html[lang=ur] .site-shell .content-document:has(.majlis) {
+  padding-inline:0!important; background:transparent!important; border:none!important;
+}
+html[lang=ur] .site-shell .majlis .lr-bar label:has(input[type=checkbox]) {
+  display:flex;align-items:center;justify-content:center;gap:.5em;font-size:16px!important
+}
+html[lang=ur] .site-shell .majlis .lr-bar input[type=checkbox] {width:18px;height:18px}
+
+
+html[lang=ur] .majlis .lr-heading nav a {text-decoration:underline;text-underline-offset:.35em;text-decoration-thickness:1px}
