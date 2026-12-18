@@ -348,7 +348,7 @@ html[lang="ur"] .area-home .carousel-indicators button {flex: 0 0 26px; min-widt
   html[lang="ur"] .area-home .hero-content h1 {font-size: clamp(2.05rem,10.5vw,2.85rem); line-height: 1.85}
   html[lang="ur"] .area-home .hero-content .button-row {gap: .1rem .8rem}
   html[lang="ur"] .area-home .library-statistics {padding-inline: .65rem}
-  html[lang="ur"] .area-home .library-stat :is(span,a,strong:not(.stat-value)) {font-size: .92rem}
+  html[lang="ur"] .area-home .library-stat :is(span,a,strong:not(.stat-value)) {font-size: 1rem}
   html[lang="ur"] .area-home #featured-books .section-heading {margin-bottom: .65rem}
   html[lang="ur"] .area-home .carousel-navigation {gap: .15rem}
   html[lang="ur"] .area-home .carousel-indicators {justify-content: safe center}
@@ -372,9 +372,9 @@ html[lang="ur"] .area-home .carousel-indicators button {flex: 0 0 26px; min-widt
 }
 @media (max-width: 650px) {
   html[lang="ur"] .area-home .featured-carousel .catalogue-book {flex-basis: calc((100% - 1rem) / 2)}
-  html[lang="ur"] .area-home .featured-carousel .cover-author {font-size: .8rem; line-height: 2}
+  html[lang="ur"] .area-home .featured-carousel .cover-author {font-size: 1rem; line-height: 2}
   html[lang="ur"] .area-home .featured-carousel .cover-bottom strong {font-size: 1rem; line-height: 2}
-  html[lang="ur"] .area-home .featured-carousel .cover-bottom small {font-size: .8rem; line-height: 2}
+  html[lang="ur"] .area-home .featured-carousel .cover-bottom small {font-size: 1rem; line-height: 2}
 }
 @media (max-width: 360px) {
   html[lang="ur"] .area-home .featured-carousel .catalogue-book {flex-basis: 100%}
@@ -630,7 +630,7 @@ html[lang="ur"] .site-shell:not(.area-home) {
     & main > .reader-dashboard {padding: .85rem}
     & .reader-dashboard .reader-heading {padding: .65rem; gap: .5rem}
     & .reader-heading > div {padding: .4rem .8rem}
-    & .reader-heading > div p {margin: 0; font-size: .95rem; line-height: 2}
+    & .reader-heading > div p {margin: 0; font-size: 1rem; line-height: 2}
     & .reader-dashboard .reader-heading h1 {font-size: 1.45rem; margin: 0}
     & .reader-heading .button {padding-block: .15rem}
     & .reader-nav {gap: .35rem; margin-bottom: 1rem}
